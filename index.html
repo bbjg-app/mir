@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <title>Мир — прототип</title>
-<meta name="claude:search" content="Трёхмерная игра на выживание на маленькой круглой планете. Игрок копает, собирает ресурсы, строит дом, завод и транспорт, приручает овечек и защищается от монстров на суше, в воздухе и под водой. Подсказки озвучены мужским или женским голосом на выбор.">
+<meta name="claude:search" content="Трёхмерная игра на выживание на маленькой круглой планете, можно играть вместе с друзьями по коду мира. Игрок копает, собирает ресурсы, строит дом, завод и транспорт, приручает овечек и защищается от монстров на суше, в воздухе и под водой. Подсказки озвучены мужским или женским голосом на выбор.">
 <link rel="manifest" href="manifest.json"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="Мир"><link rel="apple-touch-icon" href="icon-192.png"><meta name="theme-color" content="#2a2244">
 <link href="https://fonts.googleapis.com/css2?family=Exo+2:wght@400;600;800&display=swap" rel="stylesheet">
 <style>
@@ -1004,7 +1004,7 @@ let hAbs=0,vz=0,grounded=true,diveD=0,lastG=0;
 const found=[0,0,0,0,0,0,0,0,0,0]; // 8 ядро робота, 9 детали монстров // 0-2 цвета, 3 перламутр, 4 подводные, 5 невесомость, 6 искры
 const MATS=['earth','stone','silt','metal','clay','brick','wood','spiral','shell','ironOre','copperOre','iron','copper','steel','trona','weed','soda','iodine','sand','pearl','glass','fiber','rope','wire','magnet','motor','tooth'];
 const mat={}, hutStore={}; MATS.forEach(k=>{ mat[k]=0; hutStore[k]=0; }); const EXTRA=['ironOre','copperOre','iron','copper','steel','trona','weed','soda','iodine','sand','pearl','glass','fiber','rope','wire','magnet','motor'], HUT_R=15;
-let testPack=0; const packCap=()=>Math.round(15+12*skill.exp/100)+testPack+(vehLv>=4?60:vehLv>=2?40:vehLv>=1?20:0)+(zh.nosil?20:0);   // тележка +20, телега +40, ховер-джип +60; рюкзак растёт с опытом (в тест-режиме +60)
+let testPack=0; const packCap=()=>Math.round(20+20*Math.sqrt(Math.max(0,skill.exp)/100))+testPack+(vehLv>=4?60:vehLv>=2?40:vehLv>=1?20:0)+(zh.nosil?20:0);   // старт 20, с опытом до +20 (быстрее в начале: 1 % опыта → +2, 25 % → +10); тележка +20, телега +40, ховер-джип +60 (в тест-режиме +60)
 const packSum=()=>MATS.reduce((a,k)=>a+mat[k],0);
 const hutSum=()=>MATS.reduce((a,k)=>a+hutStore[k],0);
 let barnLv=0; const BARN_CAP=[0,80,150,250,400,600];   // амбар растёт ступенями: сначала полки дома, потом дверь в маленький склад, дальше длиннее
@@ -1096,7 +1096,7 @@ function newGame(S){
 // ---------- автосохранение: раз в 30 с и при сворачивании; открыл снова — с того же места ----------
 const SAVE_KEY='mirSave1'; let saveT=0, loadingSave=false;
 const v3a=v=>[+v.x.toFixed(6),+v.y.toFixed(6),+v.z.toFixed(6)], a3v=a=>new V3(a[0],a[1],a[2]).normalize();
-function saveGame(){ if(dead||loadingSave||!world) return; try{
+function saveGame(){ if(typeof net!=='undefined'&&net.visit){ saveHero(); return; } if(dead||loadingSave||!world) return; try{
   const S={v:1,seed,p:v3a(pDir),f:v3a(fwd),life,skill:{...skill},swimLessons,hasZeroG,mat:{...mat},hutStore:{...hutStore},found:[...found],gems,seeds,parts,flask,hutWater,bseeds,bUnripe:[...bUnripe],barnLv,facLv,roomPos,facStore:{...facStore},noPick:{...noPick},
     owned:[...owned],tool,testPack,flock:flock.map(m=>({d:v3a(m.dir),p:m.pen?1:0,c:m.col,a:m.age})),plants:[...chupas.filter(c=>c.mine).map(c=>({k:'c',d:v3a(c.dir),a:c.age===undefined?1:c.age,g:c.gemT||0,m:c.gem?1:0,s:c.seeds})),...baobabs.filter(b=>b.mine).map(b=>({k:'b',d:v3a(b.dir),s:b.state,t:b.t}))],gunLv,hasRobot,hasAxe,robotLv,rooms:{...rooms},
     holes:holes.filter(h=>h.keep).concat(holes.filter(h=>!h.keep&&h.depth>.15).slice(-200)).map(h=>({d:v3a(h.dir),r:h.r,n:h.n,depth:h.depth,depth0:h.depth0,t:h.t,life:h.life,m:!!h.mountain,hint:h.hint,k:h.keep?1:0})),
@@ -1772,7 +1772,8 @@ function reqHtml(sp){ const q=CAMP_REQ[sp.id]; let o=q?`<span class="${hasCamp(q
   if(sp.veh>=5||sp.id==='eshield') o+=`<span class="${hasGen('reactor')?'ok':'no'}">${icon('reaktor')}</span>`;
   if((sp.veh||sp.boat||sp.id==='portal'||['windgen','watermill','maggen','reactor'].includes(sp.id)) && !fac) o+=`<span class="no">${icon('barn')}</span>`;
   if(HOUSE_LOCK.includes(sp.id)) o+=`<span class="${fullHouse()?'ok':'no'}">${icon('hut')} ${HOUSE_ROOMS.filter(k=>rooms[k]).length}/${HOUSE_ROOMS.length}</span>`; return o; }
-function canCast(sp){ if(sp.need && gunLv!==sp.need) return false; if(spDone(sp)) return false;
+function canCast(sp){ if(typeof net!=='undefined'&&net.visit&&!sp.craft) return false;   /* в гостях строить пока нельзя */
+  if(sp.need && gunLv!==sp.need) return false; if(spDone(sp)) return false;
   if(CAMP_REQ[sp.id] && !hasCamp(CAMP_REQ[sp.id])) return false; if(sp.id==='shut' && !hasHutF()) return false; if(HOUSE_LOCK.includes(sp.id) && !fullHouse()) return false;
   if((typeof sp.craft==='number'||sp.craft==='axe') && !atBench()) return false;   // оружие и топор — только за верстаком
   if(sp.veh && (vehLv!==sp.veh-1 || !VEH_NEED[sp.veh]())) return false; if(sp.boat && (boatLv!==sp.boat-1 || !(fac && (sp.boat===1?fac.has.sm:fac.has.el)))) return false; if(sp.id==='portal' && !(fac && rooms.barn)) return false;
@@ -3467,7 +3468,7 @@ function frame(){
     if(hs){ scene.remove(b.m); bolts.splice(i,1); continue; }
     if(b.w===3){ b.tr=(b.tr||0)+dt; if(b.tr>.025){ b.tr=0; const d=new THREE.Mesh(boltGeo,new THREE.MeshBasicMaterial({color:'#6aaeff',transparent:true})); d.position.copy(b.m.position); d.scale.setScalar(1.1); scene.add(d); fxs.push({o:d,t:0,life:.35,shrink:true}); } }
     if(groundF(b.m.position)<0 || b.t>(b.life||2)){ if(b.w===3) hitFx(b.m.position.clone(),'#6aaeff',0,1,true); scene.remove(b.m); bolts.splice(i,1); if(b.dig && !dead && !inRoom) dig(b.dig); } }
-  saveT+=dt; if(saveT>30){ saveT=0; saveGame(); }
+  saveT+=dt; if(saveT>30){ saveT=0; saveGame(); } netTick(dt); chatTick(dt);
   updFx(dt); updGeysers(dt,time); updGhost(); updCacti(dt,time); updGoal(dt); $('goal').style.display=inRoom||dead?'none':''; gazeTimer+=dt; if(gazeTimer>2){ gazeTimer=0; refreshGaze(); } if(wandQ<wandMax()) wandQ=Math.min(wandMax(),wandQ+dt/1.5*(mg.kolco?2:1));
   if(toolMeshes[3].userData.cr) toolMeshes[3].userData.cr.scale.setScalar(.5+.5*wandQ/wandMax());
   if(flyBoost>0) flyBoost-=dt;
@@ -3568,6 +3569,189 @@ function frame(){
 }
 let lastClimbH=0;
 addEventListener('resize',()=>{ camera.aspect=innerWidth/innerHeight; camera.updateProjectionMatrix(); roomCam.aspect=innerWidth/innerHeight; roomCam.updateProjectionMatrix(); if(inRoom) buildRoomView(inRoom); renderer.setSize(innerWidth,innerHeight); composer.setSize(innerWidth,innerHeight); });
+// ---------- ОНЛАЙН (Firebase Realtime Database, REST + поток событий): свой мир по коду, гости до 20 на планету ----------
+Object.assign(DICT,{
+  'Мир':['Mir','Mir'],'Твоё имя':['Dein Name','Your name'],'Мой мир':['Meine Welt','My world'],'К другу':['Zum Freund','Join a friend'],'Код друга':['Code des Freundes',"Friend's code"],
+  'Играть в своём мире. Друзей можно позвать в настройках.':['In deiner Welt spielen. Freunde lädst du in den Einstellungen ein.','Play in your own world. Invite friends from the settings.'],
+  'Войти в мир друга по коду или ссылке.':['Mit Code oder Link in die Welt eines Freundes.',"Enter a friend's world by code or link."],
+  'Онлайн работает на сайте bbjg-app.github.io/mir':['Online geht auf der Seite bbjg-app.github.io/mir','Online works on bbjg-app.github.io/mir'],
+  'Мир с таким кодом не найден':['Keine Welt mit diesem Code','No world with this code'],'Нет связи, попробуй ещё раз':['Keine Verbindung, versuch es nochmal','No connection, try again'],
+  'Мир полон: уже 20 игроков':['Welt voll: schon 20 Spieler','World is full: 20 players already'],'Пригласить друга':['Freund einladen','Invite a friend'],'Домой в мой мир':['Nach Hause in meine Welt','Home to my world'],
+  'Код твоего мира':['Code deiner Welt','Your world code'],'Код этого мира':['Code dieser Welt','Code of this world'],'Скопировать ссылку':['Link kopieren','Copy link'],'Поделиться':['Teilen','Share'],'Скопировано':['Kopiert','Copied'],
+  'Друг открывает ссылку — и сразу у тебя. Или жмёт «К другу» и вводит код.':['Dein Freund öffnet den Link und ist sofort bei dir. Oder er tippt „Zum Freund“ und gibt den Code ein.','Your friend opens the link and is right there. Or taps “Join a friend” and enters the code.'],
+  'В гостях: ':['Zu Gast bei: ','Visiting: '],'Ты в гостях: строить здесь пока нельзя. Собирать и сражаться — можно, всё добытое уйдёт с тобой домой.':['Du bist zu Gast: bauen geht hier noch nicht. Sammeln und kämpfen schon, alles Gefundene nimmst du mit nach Hause.','You are a guest: no building here yet. Gathering and fighting are fine, everything you find goes home with you.'],
+  'Хозяин сейчас не в игре':['Der Gastgeber ist gerade nicht im Spiel','The host is not in the game right now'],' пришёл':[' ist da',' joined'],' ушёл':[' ist weg',' left'],'Игрок':['Spieler','Player']
+});
+P.friends='<circle cx="8.5" cy="8" r="3.2"/><circle cx="16.5" cy="9" r="2.6"/><path d="M2.5 20c.6-3.6 3-5.5 6-5.5s5.4 1.9 6 5.5M14.5 14.2c3 .1 5.2 1.8 5.8 4.8"/>';
+P.home='<path d="M3 11.5L12 4l9 7.5"/><path d="M6 10v10h12V10"/><path d="M10 20v-5h4v5"/>';
+const FB='https://miera2-default-rtdb.europe-west1.firebasedatabase.app', NET_MAX=20;
+const netOK=()=>/github\.io$|^localhost$|^127\.0\.0\.1$/.test(location.hostname) && typeof EventSource!=='undefined';
+const CODE_ABC='ABCDEFGHJKLMNPQRSTUVWXYZ23456789', normCode=c=>String(c||'').toUpperCase().replace(/^MIR[-\s]*/,'').replace(/[^A-Z0-9]/g,'').slice(0,8);
+const lsGet=(k,d)=>{ try{ const v=localStorage.getItem(k); return v==null?d:v; }catch(e){ return d; } }, lsSet=(k,v)=>{ try{ localStorage.setItem(k,v); }catch(e){} };
+let myPid=lsGet('mirPid',''); if(!myPid){ myPid='p'+Math.random().toString(36).slice(2,10); lsSet('mirPid',myPid); }
+let myCode=lsGet('mirCode',''); if(!myCode){ for(let i=0;i<6;i++) myCode+=CODE_ABC[Math.random()*CODE_ABC.length|0]; lsSet('mirCode',myCode); }
+let myName=lsGet('mirName','');
+const net={code:null,on:false,visit:null,es:null,players:{},ref:0,sendT:0,beatT:0,busy:false,last:'',metHost:false,hostSeen:false,av:{}};
+const fbReq=(path,method,body,keep)=>fetch(FB+path+'.json',{method,body:body===undefined?undefined:JSON.stringify(body),keepalive:!!keep}).then(r=>{ if(!r.ok) throw new Error(r.status); return r.json(); });
+// --- сохранение героя, пока ты в гостях: мир гостя не пишем, а навыки/рюкзак/находки — в своё сохранение ---
+const HERO_KEYS=['skill','swimLessons','hasZeroG','mat','found','gems','seeds','parts','flask','bseeds','owned','tool','gunLv','hasAxe','testPack'];
+function heroSnap(){ return {skill:{...skill},swimLessons,hasZeroG,mat:{...mat},found:[...found],gems,seeds,parts,flask,bseeds,owned:[...owned],tool,gunLv,hasAxe,testPack}; }
+function saveHero(){ try{ const S=JSON.parse(localStorage.getItem(SAVE_KEY)||'null'); if(!S) return; Object.assign(S,heroSnap()); localStorage.setItem(SAVE_KEY,JSON.stringify(S)); }catch(e){} }
+function applyHero(S){ if(!S) return; Object.assign(skill,S.skill||{}); swimLessons=S.swimLessons||0; hasZeroG=!!S.hasZeroG; Object.assign(mat,S.mat||{}); (S.found||[]).forEach((v,i)=>found[i]=v);
+  gems=S.gems||0; seeds=S.seeds||0; parts=S.parts||0; flask=S.flask||0; bseeds=S.bseeds||0; owned.length=0; (S.owned||[0]).forEach(w=>owned.push(w)); gunLv=S.gunLv||0; hasAxe=!!S.hasAxe; testPack=S.testPack||0;
+  setTool(owned.includes(S.tool)?S.tool:0,true); drawTools(); drawHud(); }
+// --- аватары других игроков ---
+const avHash=s=>{ let h=0; for(const c of s) h=(h*31+c.charCodeAt(0))|0; return Math.abs(h); };
+function nameTex(txt){ const c=document.createElement('canvas'); c.width=256; c.height=64; const g=c.getContext('2d'); g.font='700 30px "Exo 2",system-ui,sans-serif'; const w=Math.min(240,g.measureText(txt).width+28);
+  g.fillStyle='rgba(20,16,40,.72)'; g.beginPath(); g.roundRect?g.roundRect(128-w/2,10,w,44,22):g.rect(128-w/2,10,w,44); g.fill(); g.fillStyle='#f4f1ff'; g.textAlign='center'; g.textBaseline='middle'; g.fillText(txt,128,33);
+  const t=new THREE.CanvasTexture(c); return t; }
+function mkAvatar(pid,name){ const hue=(avHash(pid)%360)/360, g=new THREE.Group(), tint=new THREE.Color().setHSL(hue,.55,.72);
+  const to=new THREE.Group(); to.position.y=.56; g.add(to);
+  const bd=new THREE.Mesh(body.geometry,new THREE.MeshBasicMaterial({map:TX('jacket',1.6,.8),color:tint})); bd.position.y=.5;
+  const hd=new THREE.Mesh(head.geometry,new THREE.MeshBasicMaterial({color:new THREE.Color().setHSL(hue,.35,.68)})); hd.position.y=1.25;
+  const vs=new THREE.Mesh(visor.geometry,new THREE.MeshBasicMaterial({color:new THREE.Color().setHSL(hue,.9,.65)})); vs.rotation.x=Math.PI/2; vs.position.set(0,1.27,.17);
+  to.add(bd,hd,vs); const lm=new THREE.MeshBasicMaterial({map:TX('pants',.8,1),color:tint}), ll=new THREE.Mesh(legL.geometry,lm), lr=new THREE.Mesh(legL.geometry,lm); ll.position.set(-.14,.56,0); lr.position.set(.14,.56,0); g.add(ll,lr);
+  const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:nameTex(name),transparent:true,depthWrite:false})); sp.scale.set(2.4,.6,1); sp.position.y=2.35; sp.renderOrder=5; g.add(sp);
+  g.userData={ll,lr,sp,name,walk:0}; g.visible=false; scene.add(g); return g; }
+function setAvName(a,name){ if(a.userData.name===name) return; a.userData.name=name; a.userData.sp.material.map.dispose(); a.userData.sp.material.map=nameTex(name); }
+// --- поток событий: put/patch по пути, как в Firebase ---
+function netSet(pid,v){ if(pid===myPid){ if(v&&v.t) net.ref=Math.max(net.ref,v.t); return; }
+  const was=net.players[pid]; if(!v){ if(was){ const a=net.av[pid]; if(a){ scene.remove(a); delete net.av[pid]; } delete net.players[pid]; if(was.live) toast(icon('friends')+' '+(was.n||'')+tr(' ушёл'),2200); drawNetBadge(); } return; }
+  const p=was||(net.players[pid]={}); Object.assign(p,v); p.seen=performance.now(); if(v.t) net.ref=Math.max(net.ref,v.t); }
+function netApply(ev,merge){ let d; try{ d=JSON.parse(ev.data); }catch(e){ return; } if(!d) return; const parts=String(d.path||'/').split('/').filter(Boolean);
+  if(!parts.length){ if(!merge){ for(const pid in net.players) if(!d.data||!(pid in d.data)) netSet(pid,null); } if(d.data) for(const pid in d.data) netSet(pid,merge?d.data[pid]:d.data[pid]); }
+  else if(parts.length===1){ if(merge) netSet(parts[0],d.data); else { if(net.players[parts[0]]&&d.data) Object.keys(net.players[parts[0]]).forEach(k=>{ if(!(k in d.data)&&k!=='seen'&&k!=='live') delete net.players[parts[0]][k]; }); netSet(parts[0],d.data); } }
+  else { const o={}; o[parts[1]]=d.data; netSet(parts[0],o); } }
+function goOnline(code){ if(!netOK()) return; leaveNet(true); net.code=code; net.on=true; net.players={}; net.ref=0;
+  if(!net.visit) fbReq('/w/'+code+'/i','PUT',{s:seed,n:myName,h:myPid}).catch(()=>{});   /* хозяин: семя планеты и имя */
+  const es=new EventSource(FB+'/w/'+code+'/p.json'); net.es=es;
+  es.addEventListener('put',e=>netApply(e,false)); es.addEventListener('patch',e=>netApply(e,true));
+  chatOpen(code); sendPos(true); }
+function leaveNet(keepCode){ if(net.es){ net.es.close(); net.es=null; } if(typeof chatClose==='function') chatClose(); if(net.on&&net.code) fbReq('/w/'+net.code+'/p/'+myPid,'DELETE',undefined,true).catch(()=>{});
+  for(const pid in net.av) scene.remove(net.av[pid]); net.av={}; net.players={}; net.on=false; if(!keepCode) net.code=null; drawNetBadge(); }
+addEventListener('pagehide',()=>{ if(net.visit) saveHero(); if(net.on&&net.code) try{ fetch(FB+'/w/'+net.code+'/p/'+myPid+'.json',{method:'DELETE',keepalive:true}); }catch(e){} });
+function sendPos(force){ if(!net.on||net.busy) return; const p=hero.position, q=hero.quaternion;
+  const rec={n:myName,x:+p.x.toFixed(2),y:+p.y.toFixed(2),z:+p.z.toFixed(2),q:[+q.x.toFixed(3),+q.y.toFixed(3),+q.z.toFixed(3),+q.w.toFixed(3)],r:inRoom?1:0,g:net.visit?1:0}, key=JSON.stringify(rec);
+  if(!force && key===net.last && net.beatT<3) return; net.last=key; net.beatT=0; rec.t={'.sv':'timestamp'}; net.busy=true;
+  fbReq('/w/'+net.code+'/p/'+myPid,'PUT',rec).then(()=>{ net.busy=false; }).catch(()=>{ net.busy=false; }); }
+function netTick(dt){ if(!net.on) return; net.sendT+=dt; net.beatT+=dt; if(net.sendT>=.2){ net.sendT=0; sendPos(false); }
+  const now=performance.now(), V=new V3(); let live=0;
+  for(const pid in net.players){ const p=net.players[pid]; const fresh=p.t&&net.ref-p.t<15000&&now-p.seen<12000&&p.x!=null;
+    let a=net.av[pid]; if(fresh&&!a){ a=net.av[pid]=mkAvatar(pid,p.n||tr('Игрок')); a.position.set(p.x,p.y,p.z); if(p.q) a.quaternion.fromArray(p.q); }
+    if(!a) continue; if(fresh&&!p.live){ p.live=true; toast(icon('friends')+' '+(p.n||tr('Игрок'))+tr(' пришёл'),2200); drawNetBadge(); }
+    if(!fresh&&p.live){ p.live=false; drawNetBadge(); }
+    a.visible=fresh&&!p.r&&!inRoom; if(!fresh) continue; live++; setAvName(a,p.n||tr('Игрок'));
+    V.set(p.x,p.y,p.z); const sp=a.position.distanceTo(V); if(sp>30) a.position.copy(V); else a.position.lerp(V,Math.min(1,dt*8));
+    if(p.q){ const tq=new THREE.Quaternion().fromArray(p.q); a.quaternion.slerp(tq,Math.min(1,dt*8)); }
+    const u=a.userData; u.walk+=dt*Math.min(10,sp*6); const sw=sp>.05?Math.sin(u.walk)*.6:0; u.ll.rotation.x=sw; u.lr.rotation.x=-sw;
+    if(net.visit&&!net.metHost&&pid===net.visit.hp){ net.metHost=true; const hd=V.clone().normalize(), [t1]=tangentFrame(hd); pDir.copy(hd).addScaledVector(t1,2.5/R).normalize(); hAbs=Math.max(height(pDir),0); vz=0; grounded=true; patchDirty=true; } }
+  net.live=live; }
+// --- интерфейс: стартовый экран, приглашение, значок «онлайн» ---
+{ const st=document.createElement('style'); st.textContent=`
+#startPanel{z-index:80;background:radial-gradient(120% 90% at 50% 20%,rgba(120,90,220,.55),rgba(14,10,32,.92))}
+#startPanel .card{width:min(460px,94vw);gap:14px;padding:26px 22px;background:rgba(29,24,56,.92)}
+#startPanel h1{margin:0;font:800 52px/1 "Exo 2",system-ui,sans-serif;letter-spacing:.06em;text-align:center;background:linear-gradient(90deg,#ffd24d,#7fd8ff,#ff6a8a);-webkit-background-clip:text;background-clip:text;color:transparent}
+#startPanel label{font-size:14px;opacity:.8}
+#startPanel input,#invPanel input{font:700 18px "Exo 2",system-ui,sans-serif;padding:12px 14px;border-radius:12px;border:1px solid var(--line);background:#120f26;color:var(--ink);width:100%;user-select:text;-webkit-user-select:text}
+#codeIn{text-transform:uppercase;letter-spacing:.18em;text-align:center}
+.stBig{display:flex;align-items:center;gap:12px;text-align:left;padding:14px 16px;min-height:64px;font-size:20px;font-weight:800;border-radius:16px}
+.stBig small{display:block;font-size:13px;font-weight:600;opacity:.75;margin-top:2px}
+.stBig .i{width:34px;height:34px;flex:none}
+#stMy{background:#2e7d3a;border-color:#7fd88a}
+#stJoin{background:#3a3170;border-color:#a89cff}
+#stMsg,#invMsg{min-height:1.2em;font-size:14px;color:#ffcf8a;text-align:center;margin:0}
+#invCode{font:800 40px/1.1 "Exo 2",system-ui,sans-serif;letter-spacing:.2em;text-align:center;color:#ffd24d;user-select:text;-webkit-user-select:text}
+#invLink{font-size:13px;opacity:.75;text-align:center;word-break:break-all;user-select:text;-webkit-user-select:text}
+#netBadge{position:fixed;z-index:40;top:10px;left:50%;transform:translateX(-50%);display:none;align-items:center;gap:6px;padding:6px 12px;border-radius:999px;background:var(--glass);border:1px solid var(--line);font-weight:700;font-size:15px;backdrop-filter:blur(8px);cursor:pointer;white-space:nowrap;max-width:70vw;overflow:hidden;text-overflow:ellipsis}
+#netBadge .i{width:20px;height:20px}`; document.head.appendChild(st);
+  const sp=document.createElement('div'); sp.className='panel'; sp.id='startPanel';
+  sp.innerHTML=`<div class="card"><h1>${tr('Мир').toUpperCase()}</h1><label for="nmIn">${tr('Твоё имя')}</label><input id="nmIn" maxlength="14" autocomplete="off">
+    <button id="stMy" class="stBig">${icon('hut')}<span>${tr('Мой мир')}<small>${tr('Играть в своём мире. Друзей можно позвать в настройках.')}</small></span></button>
+    <input id="codeIn" maxlength="10" placeholder="${tr('Код друга')}" autocomplete="off">
+    <button id="stJoin" class="stBig">${icon('friends')}<span>${tr('К другу')}<small>${tr('Войти в мир друга по коду или ссылке.')}</small></span></button>
+    <p id="stMsg"></p></div>`; document.body.appendChild(sp);
+  const ip=document.createElement('div'); ip.className='panel'; ip.id='invPanel';
+  ip.innerHTML=`<div class="card"><button class="xClose" id="invX">✕</button><h2 id="invT"></h2><div id="invCode"></div><div id="invLink"></div>
+    <button id="invCopy">${tr('Скопировать ссылку')}</button><button id="invShare">${tr('Поделиться')}</button>
+    <p style="margin:0;opacity:.8;font-size:14px">${tr('Друг открывает ссылку — и сразу у тебя. Или жмёт «К другу» и вводит код.')}</p><p id="invMsg"></p></div>`; document.body.appendChild(ip);
+  const nb=document.createElement('div'); nb.id='netBadge'; document.body.appendChild(nb); nb.onclick=()=>openInvite();
+  const card=$('panel').querySelector('.card'), b1=document.createElement('button'), b2=document.createElement('button');
+  b1.id='invBtn'; b1.innerHTML=icon('friends')+' '+tr('Пригласить друга'); b2.id='homeBtn'; b2.innerHTML=icon('home')+' '+tr('Домой в мой мир'); b2.style.display='none';
+  card.insertBefore(b2,$('restart')); card.insertBefore(b1,$('restart'));
+  b1.onclick=()=>{ show('panel',false); openInvite(); }; b2.onclick=()=>goHome();
+  $('invX').onclick=()=>show('invPanel',false);
+  $('invCopy').onclick=()=>{ const l=$('invLink').textContent; try{ navigator.clipboard.writeText(l).then(()=>{ $('invMsg').textContent=tr('Скопировано'); },()=>{ $('invMsg').textContent=l; }); }catch(e){ $('invMsg').textContent=l; } };
+  $('invShare').onclick=()=>{ const l=$('invLink').textContent; if(navigator.share) navigator.share({title:tr('Мир'),text:tr('Мир')+' · '+$('invCode').textContent,url:l}).catch(()=>{}); else $('invCopy').onclick(); };
+  $('invShare').style.display=navigator.share?'':'none';
+  $('stMy').onclick=()=>startMy(); $('stJoin').onclick=()=>{ const c=normCode($('codeIn').value); if(!c){ $('codeIn').focus(); return; } takeName(); joinWorld(c); };
+  $('codeIn').addEventListener('keydown',e=>{ e.stopPropagation(); if(e.key==='Enter') $('stJoin').onclick(); }); $('nmIn').addEventListener('keydown',e=>e.stopPropagation()); }
+function takeName(){ const v=($('nmIn').value||'').trim().slice(0,14); myName=v||myName||(tr('Игрок')+' '+(100+avHash(myPid)%900)); lsSet('mirName',myName); }
+function drawNetBadge(){ const b=$('netBadge'); if(!b) return; const n=Object.values(net.players).filter(p=>p.live).length;
+  if(!net.on||(!net.visit&&!n)){ b.style.display='none'; return; } b.style.display='flex'; b.innerHTML=icon('friends')+' '+(n+1)+(net.visit?' · '+tr('В гостях: ')+(net.visit.host||''):''); }
+function openInvite(){ const code=net.code||myCode, link=location.origin+location.pathname+'?w='+code;
+  $('invT').textContent=net.visit?tr('Код этого мира'):tr('Код твоего мира'); $('invCode').textContent=code; $('invLink').textContent=link; $('invMsg').textContent=netOK()?'':tr('Онлайн работает на сайте bbjg-app.github.io/mir');
+  show('invPanel',true); }
+function startMy(){ takeName(); show('startPanel',false); if(netOK()) goOnline(myCode); }
+function goHome(){ saveHero(); leaveNet(); location.href=location.pathname; }
+function joinWorld(code){ const msg=t=>{ $('stMsg').textContent=t; show('startPanel',true); };
+  if(code===myCode){ startMy(); return; }
+  if(!netOK()){ msg(tr('Онлайн работает на сайте bbjg-app.github.io/mir')); return; }
+  $('stMsg').textContent='…';
+  fbReq('/w/'+code+'/i','GET').then(info=>{ if(!info||info.s==null){ msg(tr('Мир с таким кодом не найден')); return; }
+    return fbReq('/w/'+code+'/p','GET').then(ps=>{ let tmax=0; for(const k in ps||{}) tmax=Math.max(tmax,ps[k].t||0); const live=Object.entries(ps||{}).filter(([k,p])=>k!==myPid&&p.t&&tmax-p.t<15000).length;
+      if(live>=NET_MAX){ msg(tr('Мир полон: уже 20 игроков')); return; }
+      if(!net.visit) saveGame();   /* свой мир сохранён перед уходом */
+      let own=null; try{ own=JSON.parse(localStorage.getItem(SAVE_KEY)||'null'); }catch(e){}
+      net.visit={code,host:info.n||'',hp:info.h}; net.metHost=false; loadSeed=info.s; newGame(); applyHero(own);
+      try{ history.replaceState(null,'',location.pathname+'?w='+code); }catch(e){}
+      $('homeBtn').style.display=''; $('restart').style.display='none'; show('startPanel',false); goOnline(code); drawNetBadge();
+      toast(icon('friends')+' '+tr('В гостях: ')+(info.n||''),3000); setTimeout(()=>toast(tr('Ты в гостях: строить здесь пока нельзя. Собирать и сражаться — можно, всё добытое уйдёт с тобой домой.'),6000),1500);
+      setTimeout(()=>{ if(net.visit&&!net.metHost) toast(icon('friends')+' '+tr('Хозяин сейчас не в игре'),3500); },9000); }); })
+  .catch(()=>msg(tr('Нет связи, попробуй ещё раз'))); }
+// ---------- ЧАТ: текст → облачко над головой на 6 с, у остальных сообщение читает голос устройства ----------
+Object.assign(DICT,{'Впиши своё имя и нажми «К другу»':['Gib deinen Namen ein und tippe „Zum Freund“','Enter your name and tap “Join a friend”'],'Сообщение…':['Nachricht…','Message…'],'Чат':['Chat','Chat'],'Отправить':['Senden','Send']});
+P.chat='<path d="M4 5h16v11H9l-5 4z"/><path d="M8 9h8M8 12.5h5"/>';
+const chat={es:null,joined:0,log:[],bub:{}};
+{ const st=document.createElement('style'); st.textContent=`
+#chatBar{position:fixed;z-index:70;left:50%;bottom:calc(14px + env(safe-area-inset-bottom));transform:translateX(-50%);width:min(560px,94vw);display:none;gap:8px;padding:8px;border-radius:16px;background:rgba(29,24,56,.94);border:1px solid var(--line)}
+#chatBar.show{display:flex}
+#chatIn{flex:1;font:600 17px "Exo 2",system-ui,sans-serif;padding:10px 12px;border-radius:12px;border:1px solid var(--line);background:#120f26;color:var(--ink);user-select:text;-webkit-user-select:text}
+#chatSend{min-width:56px}
+#chatLog{position:fixed;z-index:35;left:12px;bottom:calc(96px + env(safe-area-inset-bottom));max-width:min(380px,60vw);display:flex;flex-direction:column;gap:4px;pointer-events:none}
+#chatLog div{padding:5px 10px;border-radius:12px;background:rgba(20,16,40,.62);font-size:14px;line-height:1.3;transition:opacity .6s;overflow-wrap:anywhere}
+#chatLog b{color:#ffd24d;margin-right:4px}`; document.head.appendChild(st);
+  const bar=document.createElement('div'); bar.id='chatBar'; bar.innerHTML=`<input id="chatIn" maxlength="120" placeholder="${tr('Сообщение…')}" autocomplete="off"><button id="chatSend" aria-label="${tr('Отправить')}">➤</button>`; document.body.appendChild(bar);
+  const lg=document.createElement('div'); lg.id='chatLog'; document.body.appendChild(lg);
+  const cb=document.createElement('button'); cb.id='chatBtn'; cb.setAttribute('aria-label',tr('Чат')); cb.innerHTML=icon('chat'); cb.style.display='none'; $('bookBtn').parentNode.insertBefore(cb,$('bookBtn'));
+  cb.onclick=()=>openChat(!bar.classList.contains('show'));
+  const ci=$('chatIn'); ci.addEventListener('keydown',e=>{ e.stopPropagation(); if(e.key==='Enter') sendChat(); if(e.key==='Escape') openChat(false); }); ci.addEventListener('keyup',e=>e.stopPropagation());
+  $('chatSend').onclick=()=>sendChat();
+  addEventListener('keydown',e=>{ if(e.code==='KeyT'&&net.on&&document.activeElement.tagName!=='INPUT'&&!bar.classList.contains('show')){ e.preventDefault(); openChat(true); } }); }
+function openChat(on){ $('chatBar').classList.toggle('show',on); if(on){ for(const k in keys) keys[k]=false; $('chatIn').focus(); } else $('chatIn').blur(); }
+function sendChat(){ const ci=$('chatIn'), m=ci.value.replace(/\s+/g,' ').trim().slice(0,120); if(!m||!net.on){ openChat(false); return; } ci.value=''; openChat(false);
+  fbReq('/w/'+net.code+'/c','POST',{n:myName,pid:myPid,m,t:{'.sv':'timestamp'}}).catch(()=>toast(tr('Нет связи, попробуй ещё раз'),2000)); }
+function bubTex(txt){ const c=document.createElement('canvas'), g=c.getContext('2d'); c.width=512; g.font='600 30px "Exo 2",system-ui,sans-serif';
+  const words=txt.split(' '), lines=[]; let cur=''; for(const w of words){ const t=cur?cur+' '+w:w; if(g.measureText(t).width>460&&cur){ lines.push(cur); cur=w; } else cur=t; } if(cur) lines.push(cur); lines.splice(3); 
+  c.height=40+lines.length*38; g.font='600 30px "Exo 2",system-ui,sans-serif'; const W=Math.min(500,Math.max(...lines.map(l=>g.measureText(l).width))+36), H=c.height-14;
+  g.fillStyle='rgba(29,24,56,.9)'; g.strokeStyle='rgba(255,207,138,.85)'; g.lineWidth=3; g.beginPath(); g.roundRect?g.roundRect(256-W/2,2,W,H-2,18):g.rect(256-W/2,2,W,H-2); g.fill(); g.stroke(); g.beginPath(); g.moveTo(244,H); g.lineTo(256,H+13); g.lineTo(268,H); g.fill();   /* тёмное облачко: светлое светится пятном */
+  g.fillStyle='#f4f1ff'; g.textAlign='center'; g.textBaseline='top'; lines.forEach((l,i)=>g.fillText(l,256,14+i*38)); const t=new THREE.CanvasTexture(c); t.userData={a:c.height/c.width}; return t; }
+function showBubble(pid,m){ const host=pid===myPid?hero:net.av[pid]; if(!host) return; const old=chat.bub[pid]; if(old){ old.parent&&old.parent.remove(old); old.material.map.dispose(); }
+  const tx=bubTex(m), sp=new THREE.Sprite(new THREE.SpriteMaterial({map:tx,transparent:true,depthWrite:false,depthTest:false})); sp.scale.set(3.8,3.8*tx.userData.a,1); sp.position.y=2.8+1.9*tx.userData.a; sp.renderOrder=9; host.add(sp);
+  sp.userData.t=6; chat.bub[pid]=sp; }
+function chatLine(n,m){ const lg=$('chatLog'), d=document.createElement('div'), b=document.createElement('b'); b.textContent=n+':'; d.appendChild(b); d.appendChild(document.createTextNode(m)); lg.appendChild(d);
+  while(lg.children.length>4) lg.firstChild.remove(); setTimeout(()=>{ d.style.opacity='0'; setTimeout(()=>d.remove(),700); },12000); }
+function chatSay(m){ if(!voiceOn||vol<=0||!window.speechSynthesis||!sayGest) return; try{ const u=new SpeechSynthesisUtterance(m), vs=speechSynthesis.getVoices().filter(v=>v.lang.toLowerCase().startsWith(LANG)); u.lang={ru:'ru-RU',de:'de-DE',en:'en-US'}[LANG]; if(vs[0]) u.voice=vs.find(v=>v.localService)||vs[0]; u.volume=vol; u.rate=1; speechSynthesis.speak(u); }catch(e){} }
+function chatMsg(v,live){ if(!v||!v.m) return; if(live){ chatLine(v.n||tr('Игрок'),v.m); showBubble(v.pid,v.m); if(v.pid!==myPid) chatSay(v.m); } }
+function chatOpen(code){ chatClose(); chat.joined=0; const es=new EventSource(FB+'/w/'+code+'/c.json?orderBy="$key"&limitToLast=10'); chat.es=es;
+  const on=(e,merge)=>{ let d; try{ d=JSON.parse(e.data); }catch(x){ return; } if(!d) return; const parts=String(d.path||'/').split('/').filter(Boolean);
+    if(!parts.length){ if(!chat.joined){ chat.joined=1; return; } if(d.data) for(const k in d.data) chatMsg(d.data[k],true); return; }   /* первый снимок — старые сообщения не читаем */
+    if(parts.length===1) chatMsg(d.data,true); };
+  es.addEventListener('put',e=>on(e,false)); es.addEventListener('patch',e=>on(e,true)); $('chatBtn').style.display=''; }
+function chatClose(){ if(chat.es){ chat.es.close(); chat.es=null; } const b=$('chatBtn'); if(b) b.style.display='none'; openChat(false); }
+function chatTick(dt){ for(const pid in chat.bub){ const sp=chat.bub[pid]; sp.userData.t-=dt; if(sp.userData.t<=0||!sp.parent){ sp.parent&&sp.parent.remove(sp); sp.material.map.dispose(); delete chat.bub[pid]; } else if(sp.userData.t<.6) sp.material.opacity=sp.userData.t/.6; } }
+function netBoot(){ $('nmIn').value=myName; const q=normCode(new URLSearchParams(location.search).get('w')||'');
+  if(q && q!==myCode && netOK()){ if(myName) joinWorld(q); else { $('codeIn').value=q; $('stMsg').textContent=tr('Впиши своё имя и нажми «К другу»'); show('startPanel',true); setTimeout(()=>$('nmIn').focus(),50); } }   /* по ссылке: имя спросим один раз, код уже вписан */
+  else show('startPanel',true); }
 { // чтение: основная копия → если сломана, запасная; сломанную не удаляем, а кладём в mirSaveBad
   const read=k=>{ try{ const S=JSON.parse(localStorage.getItem(k)||'null'); return S&&S.v===1&&S.seed!=null?S:null; }catch(e){ return null; } };
   let tryB=false; try{ tryB=sessionStorage.getItem('mirTryB')==='1'; sessionStorage.removeItem('mirTryB'); }catch(e){}
@@ -3580,7 +3764,7 @@ addEventListener('resize',()=>{ camera.aspect=innerWidth/innerHeight; camera.upd
   if(!ok){ keepBad(key); if(tryB || !read(SAVE_KEY+'b') || !toB()) newGame(); } }
 markCB(); lastClimbH=height(pDir); refreshGaze(true);
 camera.position.copy(pDir).multiplyScalar(R+10);
-frame();
+frame(); netBoot();
 }
 </script>
 </body>
