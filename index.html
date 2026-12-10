@@ -466,12 +466,14 @@ function randUnit(r){ const z=r()*2-1, a=r()*Math.PI*2, s=Math.sqrt(1-z*z); retu
 // ---------- рельеф ----------
 let dragon=null, dragonMount=null; let mountains=[], lakes=[], rivers=[], ph=[0,0,0,0,0,0], sea=0, waterFrac=.4;
 const RW=2.4, RD=.75; // ширина и глубина русла
+function mountStep(b,st){   // ступени: подножие как было, выше — крутые обрывы и ровные площадки; st 0 — гладкий колокол (старые)
+  if(!st||b<.18) return b; const n=st, w=n===3?.03:.06; let t=0; for(let k=1;k<=n;k++){ const c=.18+.82*k/(n+1), x=Math.max(0,Math.min(1,(b-c+w)/(2*w))); t+=x*x*(3-2*x); } return .18+.82*t/n+(b-.18)*.06; }
 function heightBase(p){
   const x=p.x,y=p.y,z=p.z;
   let h=3.4*Math.sin(1.7*x+ph[0])*Math.sin(1.9*y+ph[1])*Math.sin(1.5*z+ph[2])+1.6*Math.sin(2.6*x+2.1*y+ph[3])*Math.cos(2.3*z+ph[4])
        +.4*Math.sin(3.1*x+1.3)*Math.sin(2.7*y+.4)*Math.sin(2.9*z+2.1)+.22*Math.sin(9*x+2*y+ph[5])*Math.cos(8*z-1)-sea;
   for(const m of mountains){ const dt=1-(x*m.c.x+y*m.c.y+z*m.c.z); if(dt>m.cut) continue;
-    const a=Math.sqrt(2*dt)/m.w; h+=m.h*Math.exp(-Math.pow(a,1.5))*(1+.12*Math.sin(a*9+m.ph)); }
+    const a=Math.sqrt(2*dt)/m.w, b=Math.exp(-Math.pow(a,1.5)); h+=m.h*mountStep(b,dReady?m.st||0:0)*(1+.05*Math.sin(a*9+m.ph)); }
   for(const l of lakes){ const dt=1-(x*l.c.x+y*l.c.y+z*l.c.z); if(dt>l.cut) continue;
     const a=Math.sqrt(2*dt)/l.w; h-=l.d*Math.exp(-a*a); }
   if(h<0 && dReady) h=deepen(h,x,y,z);
@@ -623,6 +625,10 @@ planetMat.onBeforeCompile=sh=>{ sh.uniforms.uHero=cutU.uHero; sh.uniforms.uCos=c
   sh.vertexShader='varying vec3 vWP;\n'+sh.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvWP=(modelMatrix*vec4(transformed,1.0)).xyz;');
   sh.fragmentShader='varying vec3 vWP;\nuniform vec3 uHero;\nuniform float uCos;\n'+sh.fragmentShader.replace('void main() {','void main() {\nif(dot(normalize(vWP),normalize(uHero))>uCos) discard;'); };
 const patchMat=new THREE.MeshBasicMaterial({vertexColors:true});
+const glowShellMat=new THREE.MeshBasicMaterial({color:'#7d6cff',transparent:true,opacity:.16,blending:THREE.AdditiveBlending,depthWrite:false}), glowU={uR:{value:120},uT:{value:0}};   // мягкое свечение от земли: тонкий слой над сушей, гаснет вдали
+glowShellMat.onBeforeCompile=sh=>{ sh.uniforms.uHero=cutU.uHero; sh.uniforms.uR=glowU.uR; sh.uniforms.uT=glowU.uT;
+  sh.vertexShader='uniform float uR;\nvarying vec3 vWP;\nvarying float vH;\n'+sh.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvH=length(transformed)-uR; transformed+=normalize(transformed)*.32;\nvWP=(modelMatrix*vec4(transformed,1.0)).xyz;');
+  sh.fragmentShader='varying vec3 vWP;\nvarying float vH;\nuniform vec3 uHero;\nuniform float uR;\nuniform float uT;\n'+sh.fragmentShader.replace('#include <dithering_fragment>','#include <dithering_fragment>\nfloat dd=acos(clamp(dot(normalize(vWP),normalize(uHero)),-1.,1.))*uR; float wv=.75+.25*sin(vWP.x*.21+vWP.z*.17+uT*.6);\ngl_FragColor.a*=smoothstep(60.,18.,dd)*smoothstep(.12,.45,vH)*wv;'); };
 const waterMat=new THREE.MeshBasicMaterial({color:'#7fe9ff',transparent:true,opacity:.55,side:THREE.DoubleSide});
 const riverMat=new THREE.MeshBasicMaterial({color:'#5cc8e0',transparent:true,opacity:.6,side:THREE.DoubleSide,depthWrite:false});
 const holeGeo=new THREE.CircleGeometry(.5,16), ringGeo=new THREE.RingGeometry(.5,.75,24);
@@ -658,7 +664,7 @@ function buildWorld(){
   seed=loadSeed!=null?loadSeed:Math.floor(Math.random()*1e9); loadSeed=null; const r=rng(seed);
   R=Math.round(BASE_R*(1+r()*.5)); const k=(R/BASE_R)**2;
   mountains=[]; lakes=[]; rivers=[];
-  for(let i=0;i<Math.round(7*k);i++){ const w=(10+r()*12)/R; mountains.push({c:randUnit(r),h:8+r()*18,w,cut:(3*w)**2/2,ph:r()*6}); }
+  for(let i=0;i<Math.round(7*k);i++){ const w=(10+r()*12)/R; mountains.push({c:randUnit(r),h:8+r()*18,w,cut:(3*w)**2/2,ph:r()*6,st:1+i%3}); }
   for(let i=0;i<Math.round(9*k);i++){ const w=(7+r()*10)/R; lakes.push({c:randUnit(r),d:2.4+r()*2.4,w,cut:(3*w)**2/2}); }
   for(let i=0;i<6;i++) ph[i]=r()*6.28;
   dReady=false; { const rd=rng(seed^0x51ab); for(let i=0;i<8;i++) dPh[i]=rd()*6.28; }   /* узор дна — свой, мир не сдвигается */
@@ -688,7 +694,7 @@ function buildWorld(){
       { const c3=[base[j*3],base[j*3+1],base[j*3+2]]; sandTint(x,y,z,h,c3); base[j*3]=c3[0]; base[j*3+1]=c3[1]; base[j*3+2]=c3[2]; if(h>=.25){ const r3=[baseRaw[j*3],baseRaw[j*3+1],baseRaw[j*3+2]]; sandTint(x,y,z,h,r3); baseRaw[j*3]=r3[0]; baseRaw[j*3+1]=r3[1]; baseRaw[j*3+2]=r3[2]; } } }
   }
   geo.setAttribute('color',new THREE.BufferAttribute(new Float32Array(nV*3),3));
-  world.add(new THREE.Mesh(geo,planetMat));
+  world.add(new THREE.Mesh(geo,planetMat)); { const gs=new THREE.Mesh(geo,glowShellMat); gs.renderOrder=1; gs.frustumCulled=false; world.add(gs); }
   buildDragon(); buildMPort();   // окаменелый дракон — гора из треугольных граней
   waterMesh=new THREE.Mesh(new THREE.SphereGeometry(R-.05,160,120),waterMat); world.add(waterMesh);
   for(const rv of rivers){ world.add(rv.mesh); rv.pondMeshes.forEach(m=>world.add(m)); }
@@ -891,7 +897,7 @@ function weightsAt(x,y,z){ ws[0]=ws[1]=ws[2]=0;
 function colorVertex(i,col){ weightsAt(unit[i*3],unit[i*3+1],unit[i*3+2]);
   const s0=paintMix(ws,mix), s=s0/(s0+.5)*.42;
   col[i*3]=base[i*3]+mix.r*s; col[i*3+1]=base[i*3+1]+mix.g*s; col[i*3+2]=base[i*3+2]+mix.b*s; }
-function recolorAll(){ patchDirty=true; const col=geo.attributes.color.array; for(let i=0;i<nV;i++) colorVertex(i,col); geo.attributes.color.needsUpdate=true; grassDirty=true; }
+function recolorAll(){ patchDirty=true; const col=geo.attributes.color.array; for(let i=0;i<nV;i++) colorVertex(i,col); geo.attributes.color.needsUpdate=true; gDirty(null); }
 const PS=13, PN=104, PCUT=12.2;
 const patchGeo=new THREE.BufferGeometry();
 { const n=(PN+1)*(PN+1); patchGeo.setAttribute('position',new THREE.BufferAttribute(new Float32Array(n*3),3)); patchGeo.setAttribute('color',new THREE.BufferAttribute(new Float32Array(n*3),3));
@@ -928,7 +934,7 @@ function rebuildPatch(){
 }
 function recolorNear(d){ const col=geo.attributes.color.array;
   for(let i=0;i<nV;i++){ if(unit[i*3]*d.x+unit[i*3+1]*d.y+unit[i*3+2]*d.z<CUT) continue; colorVertex(i,col); }
-  geo.attributes.color.needsUpdate=true; grassDirty=true; patchDirty=true; }
+  geo.attributes.color.needsUpdate=true; gDirty(d); patchDirty=true; }
 
 // ---------- трава вокруг героя ----------
 const GMAX=10000, GRAD=52;
@@ -952,28 +958,44 @@ const FACES=[[[1,0,0],[0,0,-1],[0,1,0]],[[-1,0,0],[0,0,1],[0,1,0]],[[0,1,0],[1,0
 let grassAt=null, grassDirty=true;
 const dummy=new THREE.Object3D(), gc=new THREE.Color(), cd=new V3(), yAx=new V3(0,1,0);
 function faceDir(f,u,v,out){ const F=FACES[f]; return out.set(F[0][0]+u*F[1][0]+v*F[2][0],F[0][1]+u*F[1][1]+v*F[2][1],F[0][2]+u*F[1][2]+v*F[2][2]).normalize(); }
-function rebuildGrass(){
-  grassAt=pDir.clone(); grassDirty=false;
-  const N=Math.ceil(Math.PI*R/2/5), cosR=Math.cos(GRAD/R); let k=0, nb=0; gBent.clear();
-  for(let f=0;f<6 && k<GMAX;f++) for(let i=0;i<N && k<GMAX;i++) for(let j=0;j<N && k<GMAX;j++){
-    const u0=-1+(i+.5)*2/N, v0=-1+(j+.5)*2/N;
-    if(faceDir(f,u0,v0,cd).dot(pDir)<cosR) continue;
-    const r=rng(seed+((f*N+i)*N+j)*7919);
-    for(let b=0;b<22 && k<GMAX;b++){
-      faceDir(f,u0+(r()-.5)*2/N,v0+(r()-.5)*2/N,cd); const h=height(cd); const sc=.6+r()*.9;
-      if(h<.15 || inRiver(cd) || (holeList.length && depression(cd)>.05) || clayAt(cd)>.45 || veinAt(feVeins,cd)>.45 || veinAt(cuVeins,cd)>.45 || veinAt(trVeins,cd)>.45) continue;
-      dummy.position.copy(cd).multiplyScalar(R+h+.18); dummy.quaternion.setFromUnitVectors(yAx,cd);
-      dummy.scale.setScalar(sc); dummy.updateMatrix(); grass.setMatrixAt(k,dummy.matrix); gP[k*3]=dummy.position.x; gP[k*3+1]=dummy.position.y; gP[k*3+2]=dummy.position.z; gSc[k]=sc;
-      weightsAt(cd.x,cd.y,cd.z); const s=paintMix(ws,mix);
-      gc.setRGB(.35,.32,.5).lerp(mix,Math.min(1,s*.9)).multiplyScalar(.6+s*.25); grass.setColorAt(k,gc); k++;
-      { const z0=Math.max(0,Math.min(1,1-(h-.3)/7)), want=z0*z0*2.6, nT=Math.floor(want)+(r()<want%1?1:0); for(let q=0;q<nT && nb<BMAX;q++){ faceDir(f,u0+(r()-.5)*2/N,v0+(r()-.5)*2/N,cd); const hb=height(cd); if(hb<.15||inRiver(cd)) continue;   // закон нуля: ближе к нулю левитировать легче — бусы гуще и длиннее, в горах реже и короче
-        const z=Math.max(0,Math.min(1,1-(hb-.3)/7));
-        dummy.position.copy(cd).multiplyScalar(R+hb-.02); dummy.quaternion.setFromUnitVectors(yAx,cd); const w=.75+r()*.35; dummy.scale.set(w,(.5+1.1*z)*(.8+r()*.4),w); dummy.updateMatrix(); beads.setMatrixAt(nb,dummy.matrix); nb++; } }
-    }
-  }
-  grass.count=k; grass.instanceMatrix.needsUpdate=true; grass.instanceColor.needsUpdate=true;
-  beads.count=nb; beads.instanceMatrix.needsUpdate=true;
-}
+const gCache=new Map(), gDirtyAt=[]; let gFirst=true;
+function gDirty(d){ if(d) gDirtyAt.push(d.clone()); else gCache.clear(); grassDirty=true; }   // яма, покраска — пересев только рядом
+const gHt=new Float32Array(9), gTmp=new V3();
+function gCell(f,i,j,N){   // клетку засеваем один раз и запоминаем: высоту земли считаем грубо (сетка 3×3), травинки сидят глубоко
+  const u0=-1+(i+.5)*2/N, v0=-1+(j+.5)*2/N, du=1/N;
+  for(let a=0;a<3;a++) for(let b=0;b<3;b++) gHt[a*3+b]=height(faceDir(f,u0+(a-1)*du,v0+(b-1)*du,gTmp));
+  const hAt=(u,v)=>{ const x=Math.max(0,Math.min(1.999,(u-u0)/du+1)), y=Math.max(0,Math.min(1.999,(v-v0)/du+1)), xi=x|0, yi=y|0, fx=x-xi, fy=y-yi;
+    return (gHt[xi*3+yi]*(1-fx)+gHt[(xi+1)*3+yi]*fx)*(1-fy)+(gHt[xi*3+yi+1]*(1-fx)+gHt[(xi+1)*3+yi+1]*fx)*fy; };
+  const steep=Math.max(...gHt)-Math.min(...gHt)>1.2;   // обрыв или крутой склон — тут считаем точно, чтобы трава не висела
+  const r=rng(seed+((f*N+i)*N+j)*7919), gm=[], gcl=[], gp=[], gs=[], bm=[];
+  if(Math.max(...gHt)<.15) return {gm,gcl,gp,gs,bm,n:0,nb:0};   // вся клетка под водой
+  for(let b=0;b<22;b++){
+    const u=u0+(r()-.5)*2/N, v=v0+(r()-.5)*2/N; faceDir(f,u,v,cd); const h=steep?height(cd):hAt(u,v), sc=.6+r()*.9;
+    if(h<.15 || inRiver(cd) || (holeList.length && depression(cd)>.05) || clayAt(cd)>.45 || veinAt(feVeins,cd)>.45 || veinAt(cuVeins,cd)>.45 || veinAt(trVeins,cd)>.45) continue;
+    dummy.position.copy(cd).multiplyScalar(R+h+.14); dummy.quaternion.setFromUnitVectors(yAx,cd); dummy.scale.setScalar(sc); dummy.updateMatrix();
+    gm.push(...dummy.matrix.elements); gp.push(dummy.position.x,dummy.position.y,dummy.position.z); gs.push(sc);
+    weightsAt(cd.x,cd.y,cd.z); const s=paintMix(ws,mix); gc.setRGB(.35,.32,.5).lerp(mix,Math.min(1,s*.9)).multiplyScalar(.6+s*.25); gcl.push(gc.r,gc.g,gc.b);
+    const z0=Math.max(0,Math.min(1,1-(h-.3)/7)), want=z0*z0*2.6, nT=Math.floor(want)+(r()<want%1?1:0);
+    for(let q=0;q<nT;q++){ const ub=u0+(r()-.5)*2/N, vb=v0+(r()-.5)*2/N; faceDir(f,ub,vb,cd); const hb=steep?height(cd):hAt(ub,vb); if(hb<.15||inRiver(cd)) continue;   // закон нуля: ближе к нулю бусы гуще и длиннее
+      const z=Math.max(0,Math.min(1,1-(hb-.3)/7)); dummy.position.copy(cd).multiplyScalar(R+hb-.08); dummy.quaternion.setFromUnitVectors(yAx,cd); const w=.75+r()*.35; dummy.scale.set(w,(.5+1.1*z)*(.8+r()*.4)+.05,w); dummy.updateMatrix(); bm.push(...dummy.matrix.elements); } }
+  return {gm:new Float32Array(gm),gcl:new Float32Array(gcl),gp:new Float32Array(gp),gs:new Float32Array(gs),bm:new Float32Array(bm),n:gs.length,nb:bm.length/16}; }
+function rebuildGrass(){   // раскладка: готовые клетки копируются сразу, новых досеваем не больше 10 за кадр
+  if(gCache.seed!==seed){ gCache.clear(); gCache.seed=seed; gFirst=true; }
+  const N=Math.ceil(Math.PI*R/2/5), cosR=Math.cos(GRAD/R), cosK=Math.cos((GRAD+30)/R);
+  if(gDirtyAt.length){ for(const [key,c] of gCache) if(gDirtyAt.some(d=>c.dir.dot(d)>Math.cos(9/R))) gCache.delete(key); gDirtyAt.length=0; }
+  const want=[]; let budget=gFirst?1e9:16, pend=false;
+  for(let f=0;f<6;f++) for(let i=0;i<N;i++) for(let j=0;j<N;j++){
+    const ctr=faceDir(f,-1+(i+.5)*2/N,-1+(j+.5)*2/N,cd), dt=ctr.dot(pDir); if(dt<cosR) continue;
+    const key=(f*N+i)*N+j; let c=gCache.get(key);
+    if(!c){ if(budget<=0){ pend=true; continue; } budget--; c=gCell(f,i,j,N); c.dir=ctr.clone(); gCache.set(key,c); }
+    want.push([dt,c]); }
+  if(gCache.size>2600) for(const [key,c] of gCache) if(c.dir.dot(pDir)<cosK) gCache.delete(key);   // далеко позади — забываем
+  want.sort((a,b)=>b[0]-a[0]);   // ближние клетки первыми, если травы больше, чем помещается
+  const M=grass.instanceMatrix.array, C=grass.instanceColor.array, B=beads.instanceMatrix.array; let k=0, nb=0;
+  for(const [,c] of want){ if(k+c.n>GMAX) break; M.set(c.gm,k*16); C.set(c.gcl,k*3); gP.set(c.gp,k*3); gSc.set(c.gs,k); k+=c.n;
+    if(nb+c.nb<=BMAX){ B.set(c.bm,nb*16); nb+=c.nb; } }
+  gBent.clear(); grass.count=k; grass.instanceMatrix.needsUpdate=true; grass.instanceColor.needsUpdate=true; beads.count=nb; beads.instanceMatrix.needsUpdate=true;
+  gFirst=false; grassDirty=pend; if(!pend) grassAt=pDir.clone(); else if(!grassAt) grassAt=pDir.clone(); }
 
 // ---------- герой ----------
 const hero=new THREE.Group();
@@ -1052,7 +1074,7 @@ function boost(k){   // соседние навыки помогают: внут
   let m=1+.5*early*avgSk(d.sk.filter(x=>x!==k))/100;
   if(d.id==='tech') m*=1+.25*early*avgSk(DIRS[1].sk)/100; if(d.id==='magic') m*=1+.25*early*avgSk(DIRS[0].sk)/100; return m; }
 const lvCost=s=>1+.5*Math.floor((s||0)/10);   // 0–10 % как раньше, 10–20 % ×1,5, 20–30 % ×2 … 90–100 % ×5,5
-const add=(k,v)=>{ const before=skill[k]; if(v>0) v*=boost(k)/lvCost(skill[k]); skill[k]=Math.min(100,Math.round((skill[k]+v)*10)/10);
+const add=(k,v)=>{ if(remoteB) return; const before=skill[k]; if(v>0) v*=boost(k)/lvCost(skill[k]); skill[k]=Math.min(100,Math.round((skill[k]+v)*10)/10);
   if(k==='swim' && before<30 && skill.swim>=30) toast(icon('dive')+' ✓',3000);
   if((k==='run'||k==='jump'||k==='land') && !flyHint && canFly()){ flyHint=true; toast(icon('fly')+' ✓ · '+icon('up')+' ⏳',4500); } };
 // ---------- ДНК (Т/М/Ж) и формула круга (законы 29.11, п. 1 и 13): Ж бьёт Т, Т бьёт М, М бьёт Ж ----------
@@ -1772,7 +1794,7 @@ function reqHtml(sp){ const q=CAMP_REQ[sp.id]; let o=q?`<span class="${hasCamp(q
   if(sp.veh>=5||sp.id==='eshield') o+=`<span class="${hasGen('reactor')?'ok':'no'}">${icon('reaktor')}</span>`;
   if((sp.veh||sp.boat||sp.id==='portal'||['windgen','watermill','maggen','reactor'].includes(sp.id)) && !fac) o+=`<span class="no">${icon('barn')}</span>`;
   if(HOUSE_LOCK.includes(sp.id)) o+=`<span class="${fullHouse()?'ok':'no'}">${icon('hut')} ${HOUSE_ROOMS.filter(k=>rooms[k]).length}/${HOUSE_ROOMS.length}</span>`; return o; }
-function canCast(sp){ if(typeof net!=='undefined'&&net.visit&&!sp.craft) return false;   /* в гостях строить пока нельзя */
+function canCast(sp){ if(typeof net!=='undefined'&&net.visit&&!sp.craft&&!PLACE.includes(sp.id)) return false;   /* в гостях: постройки на земле можно, комнаты дома — нет */
   if(sp.need && gunLv!==sp.need) return false; if(spDone(sp)) return false;
   if(CAMP_REQ[sp.id] && !hasCamp(CAMP_REQ[sp.id])) return false; if(sp.id==='shut' && !hasHutF()) return false; if(HOUSE_LOCK.includes(sp.id) && !fullHouse()) return false;
   if((typeof sp.craft==='number'||sp.craft==='axe') && !atBench()) return false;   // оружие и топор — только за верстаком
@@ -1870,7 +1892,7 @@ function whyNot(sp,d){ if(sp.id==='shut'||sp.id==='alh') return sp.id==='alh'?tr
 function digPit(dir){   // яма под землянку: копается сама, не зарастает; земля — в рюкзак
   const dep=Math.max(DUG_D,depression(dir)); holes.push({dir:dir.clone(),r:DUG_R,cosR:1-.5*(DUG_R/R)**2,n:1,depth:dep,depth0:dep,t:0,life:1,mountain:false,hint:'first',keep:true});
   store('earth',2); for(let i=0;i<4;i++) magnet(chunk(MATCOL.earth||'#8a6a40',dir.clone().multiplyScalar(R+heightNoHoles(dir)+.3+i*.15),.22,'earth'),.15+i*.12);
-  patchDirty=true; grassDirty=true; }
+  patchDirty=true; gDirty(dir); }
 function placeValid(sp,d){ const camp=['fire','shalash','dug'].includes(sp.id);
   if(UPG(sp.id) && campBase(sp,d,1)) return true; if(sp.id==='shut'||sp.id==='alh') return false;   // дом один: рядом — на месте прошлой ступени, далеко — переезжает сюда
   const h=height(d); if(h<.1||h>12||inRiver(d)) return false;
@@ -1890,16 +1912,16 @@ function updGhost(){ if(!pendingSpell||!ghost.visible){ lastGhostOk=null; return
 function confirmPlace(){ if(!pendingSpell) return; if(!ghostOk){ toast(icon(pendingSpell.i)+' ✕ '+whyNot(pendingSpell,ghostDir),1800); return; } const sp=pendingSpell; castAt(ghostDir.clone().multiplyScalar(R)); if(!pendingSpell) stopPlace(); }
 function castAt(point){
   const sp=pendingSpell; pendingSpell=null; const dir=point.clone().normalize();
-  if(!canCast(sp)){ toast(icon(sp.i)+' ✕'); return; }
+  if(!remoteB && !canCast(sp)){ toast(icon(sp.i)+' ✕'); return; }
   if(heightNoHoles(dir)<.1){ toast(icon(sp.i)+' '+icon('drop')+' ✕'); return; }
   if(sp.id==='shed' && fac){ toast(icon('factory')+' ✕',1500); return; }
   if(sp.id==='plantGem' && chupas.some(c=>c.dir.distanceTo(dir)*R<(agro.plug?5:8))){ toast(icon('chupa')+' ↔ '+icon('chupa')+' ✕',2500); return; }
-  payAll(sp);
+  if(!remoteB) payAll(sp);
   if(MG_B.includes(sp.id)){ const o=sp.id==='alh'?campBase(sp,dir,3):null; if(o){ world.remove(o.g); gens.splice(gens.indexOf(o),1); } buildGen(sp.id,dir); if(o) gens[gens.length-1].g.quaternion.copy(o.g.quaternion); add('magic',2); }
   else if(['windgen','watermill','reactor','farm','pen'].includes(sp.id)){ buildGen(sp.id,dir); if(sp.id==='pen'){ add('seek',2); add('exp',1); } add('tech',2); }
   else if(['fire','shalash','dug'].includes(sp.id)){ clearCamps(dir); if(sp.id==='dug') digPit(dir); buildCamp(sp.id,dir); }
   else if(sp.id==='hut'){ const dg=nearDug(dir,3); clearCamps(dir); if(!dg) digPit(dir); buildHut(dir); decorateHut(huts[huts.length-1]); if(dg) huts[huts.length-1].g.quaternion.copy(dg.g.quaternion); } else if(sp.id==='depot') buildDepot(dir); else if(sp.id==='shed') buildFactory(dir); else if(sp.id==='shut'){ const o=campBase(sp,dir,3), q=o&&o.g.quaternion.clone(); if(o){ world.remove(o.g); huts.splice(huts.indexOf(o),1); } buildStoneHut(dir); if(q) huts[huts.length-1].g.quaternion.copy(q); } else if(sp.id==='baobab'){ plantBaobab(dir); baobabs[baobabs.length-1].mine=true; } else if(sp.id==='plantGem'){ spawnChupa(dir,true); chupas[chupas.length-1].mine=true; const extra=agro.seyal2?2:agro.seyal1?1:0, [t1,t2]=tangentFrame(dir); for(let i=0;i<extra;i++){ const a=i*2.4+.5, d2=dir.clone().addScaledVector(t1,Math.cos(a)*5.5/R).addScaledVector(t2,Math.sin(a)*5.5/R).normalize(); if(height(d2)>.3 && !inRiver(d2) && !chupas.some(c=>c.dir.distanceTo(d2)*R<4.5)){ spawnChupa(d2,true); chupas[chupas.length-1].mine=true; } } } /* сеялка — сразу несколько */ else if(sp.id==='smelter') buildSmelter(dir); else if(sp.id==='chem') buildChem(dir); else if(sp.id==='ship') buildShip(dir); else buildSpring(dir);
-  if(sp.hand){ add('tech',2); add('exp',1); } else add('magic',2); toast(icon(sp.i)+' ✓'+(sp.id==='shed'?' · '+icon('door'):'')); drawHud();
+  if(sp.hand){ add('tech',2); add('exp',1); } else add('magic',2); if(!remoteB){ toast(icon(sp.i)+' ✓'+(sp.id==='shed'?' · '+icon('door'):'')); netBuilt(sp.id,dir); } drawHud();
 }
 function buildShip(dir){   // макет корабля из досок в лесах с лианами; детали по одной заменяются настоящими
   const g=new THREE.Group(), wood=boardTex.clone(); wood.needsUpdate=true; wood.repeat.set(2,3);
@@ -3095,7 +3117,7 @@ function nearDoor(){   // к какой двери подошёл: дом (сб�
   return null; }
 // ---------- действия ----------
 function useTool(dir){
-  if(dead||actT>0) return;
+  if(dead||actT>0||pvp.down>0) return; if(pvpTry()) return;
   if(tool===0){ if(meleeNear()) return; if(chopNear(dir)) return; dig(dir); }
   else if(tool===2){ if(!meleeNear()){ if(chopNear(dir)) return; dig(dir); swing(dir.clone().multiplyScalar(R+Math.max(height(dir),0)+.1)); } }
   else if(tool===4){ if(meleeNear()) return; if(whipPull()) return; if(chopNear(dir)) return; dig(dir); swing(null); }
@@ -3213,7 +3235,7 @@ function dig(spot){
     if(!hole){ hole={dir:spot.clone(),r:holeR,cosR:1-.5*(holeR/R)**2,n:0,depth:0,depth0:0,t:0,life:1,mountain,hint:'first'}; holes.push(hole);
       if(holes.length>150){ const i=holes.findIndex(h=>!h.keep); if(i>=0) holes.splice(i,1); } }
     hole.n++; hole.depth=hole.depth0=D+dd; hole.t=0; hole.life=(mountain?120:40)/(1+2*hole.depth);   // глубже — зарастает быстрее, гора — медленнее
-    patchDirty=true; grassDirty=true;
+    patchDirty=true; gDirty(spot);
   }
   if(!wet && hasRobot && robot && robot.position.distanceTo(hero.position)<6 && robotEat()){  // робот питается материалом; лопата шире, глубина — твоя
     const side=spot.clone().addScaledVector(right,1.3/R).normalize(), Dr=depression(side), rd=Math.max(.02,blade-Dr/2), rr=holeR*1.8;
@@ -3267,9 +3289,9 @@ function jumpPress(){
   if(dead) return;
   const h=height(pDir);
   if(h<DEEP) return;                 // в глубокой воде пробел — всплывать (держать)
-  if(grounded){ vz=jumpV(); grounded=false; peakH=hAbs; add('jump',1); }
+  if(grounded){ vz=jumpV(); grounded=false; peakH=hAbs; floatT=1.4; add('jump',1); }
 }
-let peakH=0;
+let peakH=0, floatT=0;
 const flyLimit=()=>.7+40*skill.fly/100, maxDiveD=()=>1.5+20*skill.dive/100;
 
 // ---------- погода ----------
@@ -3306,7 +3328,7 @@ function frame(){
   if(target && !dead && actT<=0){ const dist=Math.acos(Math.min(1,target.dot(pDir)))*R;
     if(dist<1.2 || (bumped && dist<3.2)){ const t=target; target=null; if(chasing) chasing=false; else if(!pendingSpell) useTool(t); } else { moveDir.copy(target).addScaledVector(pDir,-target.dot(pDir)); mv=1; } }
   marker.visible=!!target;
-  if(dead||actT>0||inRoom) mv=0;
+  if(dead||actT>0||inRoom||pvp.down>0) mv=0;
   if(mv>.05) moveDir.normalize(); else mv=0;
   const hHere=height(pDir), river=inRiverWet(pDir), inWater=hHere<waterLvl||river, deep=hHere<DEEP;
   const alt=hAbs-Math.max(hHere,0);
@@ -3351,7 +3373,7 @@ function frame(){
   if(!grounded){
     if(flying){ const lim=flyLimit(), a2=Math.max(0,hAbs-surf), f=Math.max(0,1-(a2/lim)**4);
       vz+=(G+6)*f*dt - (a2>lim?4*dt:0); vz*=1-1.5*dt; flyCost=(carOn&&vehLv>=6)||zh.drag?0:(.5+3*(a2/lim)**2)*(1-.4*skill.fly/100)*(flyBoost>0?.5:1); add('fly',.5*dt); peakH=hAbs; }
-    vz-=G*dt; vz=Math.max(vz,-40); hAbs+=vz*dt; peakH=Math.max(peakH,hAbs);
+    vz-=G*dt; vz=Math.max(vz,floatT>0&&!flying?-3:-40); hAbs+=vz*dt; peakH=Math.max(peakH,hAbs);
     if(hAbs<=surf){ // приземление: опасна только скорость удара; в воду — мягко
       const impactH=vz*vz/(2*G), safe=2.5+6*skill.land/100;
       if(!overDeep){ if(impactH>safe) fallDmg=(impactH-safe)*5*(1-.5*skill.tech/100);
@@ -3407,20 +3429,21 @@ function frame(){
   if(Math.floor(time*2)!==Math.floor((time-dt)*2)) drawHud();
 
   // ---- герой ----
-  hero.position.copy(pDir).multiplyScalar(R+hAbs);
+  hovNow=hoverH(time,wetDeep); if(grounded) floatT=0; else floatT=Math.max(0,floatT-dt);
+  hero.position.copy(pDir).multiplyScalar(R+hAbs+hovNow); heroPad.position.y=.04-hovNow; heroPad.visible=hovNow>0&&grounded; heroPad.material.opacity=.18+.06*Math.sin(time*4);
   up.copy(pDir); right.crossVectors(up,fwd).normalize();
   m4.makeBasis(right,up,fwd); hero.quaternion.setFromRotationMatrix(m4);
-  const sw=mv&&grounded?Math.sin(walkT)*.6:0; legL.rotation.x=sw; legR.rotation.x=-sw;
+  if(hovNow>0){ legL.rotation.x=.2+.3*mv; legR.rotation.x=.08+.3*mv; } else { const sw=mv&&grounded?Math.sin(walkT)*.6:0; legL.rotation.x=sw; legR.rotation.x=-sw; }
   if(!grounded){ legL.rotation.x=.4; legR.rotation.x=-.2; }
   const ph=actT>0?Math.sin(Math.max(0,actT)/.8*Math.PI):0;
-  torso.rotation.x=tool===0||tool===2?ph*.6:(flying?.5:0); hand.rotation.x=tool===0||tool===2||tool===4?-ph*1.3:(isRanged()?-.2:0);
+  torso.rotation.x=tool===0||tool===2?ph*.6:(flying?.5:0); hand.rotation.x=tool===0||tool===2||tool===4?-ph*1.3:(isRanged()?-.2:0); pvpPose();
 
-  if(grassDirty || grassAt.distanceTo(pDir)*R>6) rebuildGrass(); bendGrass(); beadU.value=time;
+  if(grassDirty || grassAt.distanceTo(pDir)*R>6) rebuildGrass(); bendGrass(); beadU.value=time; glowU.uT.value=time; glowU.uR.value=R;
   // ---- ямы зарастают ----
   // пока рядом кто-то копает без перерыва, ямы вокруг зарастают в 4 раза медленнее (скрытая фишка)
   const working=time-lastDigT<4;
   for(let i=holes.length-1;i>=0;i--){ const h=holes[i]; if(h.keep) continue; h.t+=dt*(working && h.dir.distanceTo(pDir)*R<5 ? .25 : 1); const f=1-h.t/h.life;
-    if(f<=0){ holes.splice(i,1); patchDirty=true; grassDirty=true; }
+    if(f<=0){ holes.splice(i,1); patchDirty=true; gDirty(h.dir); }
     else h.depth=h.depth0*f; }
   patchT+=dt; if(holes.length && patchT>.4){ patchT=0; patchDirty=true; }
   updWaterMarks(dt); updCamps(clock.elapsedTime); updEnergy(dt,clock.elapsedTime); updAgro(dt); updMage(dt); updHome(); updPebbles(dt); updGuide(dt,time); updDragon(dt,clock.elapsedTime);
@@ -3468,7 +3491,7 @@ function frame(){
     if(hs){ scene.remove(b.m); bolts.splice(i,1); continue; }
     if(b.w===3){ b.tr=(b.tr||0)+dt; if(b.tr>.025){ b.tr=0; const d=new THREE.Mesh(boltGeo,new THREE.MeshBasicMaterial({color:'#6aaeff',transparent:true})); d.position.copy(b.m.position); d.scale.setScalar(1.1); scene.add(d); fxs.push({o:d,t:0,life:.35,shrink:true}); } }
     if(groundF(b.m.position)<0 || b.t>(b.life||2)){ if(b.w===3) hitFx(b.m.position.clone(),'#6aaeff',0,1,true); scene.remove(b.m); bolts.splice(i,1); if(b.dig && !dead && !inRoom) dig(b.dig); } }
-  saveT+=dt; if(saveT>30){ saveT=0; saveGame(); } netTick(dt); chatTick(dt);
+  saveT+=dt; if(saveT>30){ saveT=0; saveGame(); } netTick(dt); chatTick(dt); pvpTick(dt); voiceTick(dt);
   updFx(dt); updGeysers(dt,time); updGhost(); updCacti(dt,time); updGoal(dt); $('goal').style.display=inRoom||dead?'none':''; gazeTimer+=dt; if(gazeTimer>2){ gazeTimer=0; refreshGaze(); } if(wandQ<wandMax()) wandQ=Math.min(wandMax(),wandQ+dt/1.5*(mg.kolco?2:1));
   if(toolMeshes[3].userData.cr) toolMeshes[3].userData.cr.scale.setScalar(.5+.5*wandQ/wandMax());
   if(flyBoost>0) flyBoost-=dt;
@@ -3536,7 +3559,7 @@ function frame(){
   rain.visible=rainNow; updWaterBreath(dt,rainNow);
   scene.background.lerp(skies[wIdx],dt*.5); scene.fog.color.copy(scene.background);
   glowK+=(W_GLOW[wIdx]-glowK)*dt*.5; fogK+=(W_FOG[wIdx]-fogK)*dt*.5;
-  planetMat.color.setScalar(glowK); grass.material.color.setScalar(glowK); beadMat.color.setScalar(.5*glowK);   /* тусклее — не забирают всё внимание */ bloom.strength=.8*glowK;
+  planetMat.color.setScalar(glowK); grass.material.color.setScalar(.85*glowK); beadMat.color.setScalar(.3*glowK); glowShellMat.opacity=.2*glowK;   /* травинки не светятся — светится земля сквозь траву */ bloom.strength=.8*glowK;
   // туман неровный: у воды гуще, на ровном меньше, лучшая видимость на 3/5 высоты, выше снова туман
   { const a=Math.max(0,hAbs)/CEIL, bad=wIdx>=2?1:wIdx===1?.4:0;   // высота: в хорошую погоду сверху чистый горизонт, в плохую — поднимаешься в облако
     const altMul=bad>0 ? (1-bad)*(1-.5*Math.min(1,a))+bad*(1+2.6*Math.min(1.6,a)**1.5) : 1-.8*Math.min(1,a);
@@ -3612,7 +3635,7 @@ function mkAvatar(pid,name){ const hue=(avHash(pid)%360)/360, g=new THREE.Group(
   const vs=new THREE.Mesh(visor.geometry,new THREE.MeshBasicMaterial({color:new THREE.Color().setHSL(hue,.9,.65)})); vs.rotation.x=Math.PI/2; vs.position.set(0,1.27,.17);
   to.add(bd,hd,vs); const lm=new THREE.MeshBasicMaterial({map:TX('pants',.8,1),color:tint}), ll=new THREE.Mesh(legL.geometry,lm), lr=new THREE.Mesh(legL.geometry,lm); ll.position.set(-.14,.56,0); lr.position.set(.14,.56,0); g.add(ll,lr);
   const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:nameTex(name),transparent:true,depthWrite:false})); sp.scale.set(2.4,.6,1); sp.position.y=2.35; sp.renderOrder=5; g.add(sp);
-  g.userData={ll,lr,sp,name,walk:0}; g.visible=false; scene.add(g); return g; }
+  g.userData={ll,lr,sp,name,walk:0,...avExtras(g,to,ll,lr)}; g.visible=false; scene.add(g); return g; }
 function setAvName(a,name){ if(a.userData.name===name) return; a.userData.name=name; a.userData.sp.material.map.dispose(); a.userData.sp.material.map=nameTex(name); }
 // --- поток событий: put/patch по пути, как в Firebase ---
 function netSet(pid,v){ if(pid===myPid){ if(v&&v.t) net.ref=Math.max(net.ref,v.t); return; }
@@ -3626,12 +3649,12 @@ function goOnline(code){ if(!netOK()) return; leaveNet(true); net.code=code; net
   if(!net.visit) fbReq('/w/'+code+'/i','PUT',{s:seed,n:myName,h:myPid}).catch(()=>{});   /* хозяин: семя планеты и имя */
   const es=new EventSource(FB+'/w/'+code+'/p.json'); net.es=es;
   es.addEventListener('put',e=>netApply(e,false)); es.addEventListener('patch',e=>netApply(e,true));
-  chatOpen(code); sendPos(true); }
-function leaveNet(keepCode){ if(net.es){ net.es.close(); net.es=null; } if(typeof chatClose==='function') chatClose(); if(net.on&&net.code) fbReq('/w/'+net.code+'/p/'+myPid,'DELETE',undefined,true).catch(()=>{});
+  chatOpen(code); pvpOpen(code); buildsOpen(code); sendPos(true); }
+function leaveNet(keepCode){ if(net.es){ net.es.close(); net.es=null; } if(typeof chatClose==='function') chatClose(); if(typeof pvpClose==='function'){ pvpClose(); buildsClose(); voiceStop(true); } if(net.on&&net.code) fbReq('/w/'+net.code+'/p/'+myPid,'DELETE',undefined,true).catch(()=>{});
   for(const pid in net.av) scene.remove(net.av[pid]); net.av={}; net.players={}; net.on=false; if(!keepCode) net.code=null; drawNetBadge(); }
 addEventListener('pagehide',()=>{ if(net.visit) saveHero(); if(net.on&&net.code) try{ fetch(FB+'/w/'+net.code+'/p/'+myPid+'.json',{method:'DELETE',keepalive:true}); }catch(e){} });
 function sendPos(force){ if(!net.on||net.busy) return; const p=hero.position, q=hero.quaternion;
-  const rec={n:myName,x:+p.x.toFixed(2),y:+p.y.toFixed(2),z:+p.z.toFixed(2),q:[+q.x.toFixed(3),+q.y.toFixed(3),+q.z.toFixed(3),+q.w.toFixed(3)],r:inRoom?1:0,g:net.visit?1:0}, key=JSON.stringify(rec);
+  const rec={n:myName,x:+p.x.toFixed(2),y:+p.y.toFixed(2),z:+p.z.toFixed(2),q:[+q.x.toFixed(3),+q.y.toFixed(3),+q.z.toFixed(3),+q.w.toFixed(3)],r:inRoom?1:0,g:net.visit?1:0,w:pvp.w,k:pvp.down>0?(pvp.ko?2:1):0,sh:pvp.sheep?pvp.sheep.col:0,tl:tool,vo:voice.on?1:0,vu:myVU()}, key=JSON.stringify(rec);
   if(!force && key===net.last && net.beatT<3) return; net.last=key; net.beatT=0; rec.t={'.sv':'timestamp'}; net.busy=true;
   fbReq('/w/'+net.code+'/p/'+myPid,'PUT',rec).then(()=>{ net.busy=false; }).catch(()=>{ net.busy=false; }); }
 function netTick(dt){ if(!net.on) return; net.sendT+=dt; net.beatT+=dt; if(net.sendT>=.2){ net.sendT=0; sendPos(false); }
@@ -3643,7 +3666,7 @@ function netTick(dt){ if(!net.on) return; net.sendT+=dt; net.beatT+=dt; if(net.s
     a.visible=fresh&&!p.r&&!inRoom; if(!fresh) continue; live++; setAvName(a,p.n||tr('Игрок'));
     V.set(p.x,p.y,p.z); const sp=a.position.distanceTo(V); if(sp>30) a.position.copy(V); else a.position.lerp(V,Math.min(1,dt*8));
     if(p.q){ const tq=new THREE.Quaternion().fromArray(p.q); a.quaternion.slerp(tq,Math.min(1,dt*8)); }
-    const u=a.userData; u.walk+=dt*Math.min(10,sp*6); const sw=sp>.05?Math.sin(u.walk)*.6:0; u.ll.rotation.x=sw; u.lr.rotation.x=-sw;
+    avPose(a,p,dt,sp);
     if(net.visit&&!net.metHost&&pid===net.visit.hp){ net.metHost=true; const hd=V.clone().normalize(), [t1]=tangentFrame(hd); pDir.copy(hd).addScaledVector(t1,2.5/R).normalize(); hAbs=Math.max(height(pDir),0); vz=0; grounded=true; patchDirty=true; } }
   net.live=live; }
 // --- интерфейс: стартовый экран, приглашение, значок «онлайн» ---
@@ -3705,7 +3728,7 @@ function joinWorld(code){ const msg=t=>{ $('stMsg').textContent=t; show('startPa
       net.visit={code,host:info.n||'',hp:info.h}; net.metHost=false; loadSeed=info.s; newGame(); applyHero(own);
       try{ history.replaceState(null,'',location.pathname+'?w='+code); }catch(e){}
       $('homeBtn').style.display=''; $('restart').style.display='none'; show('startPanel',false); goOnline(code); drawNetBadge();
-      toast(icon('friends')+' '+tr('В гостях: ')+(info.n||''),3000); setTimeout(()=>toast(tr('Ты в гостях: строить здесь пока нельзя. Собирать и сражаться — можно, всё добытое уйдёт с тобой домой.'),6000),1500);
+      toast(icon('friends')+' '+tr('В гостях: ')+(info.n||''),3000); setTimeout(()=>toast(tr('Ты в гостях: строить можно вместе с хозяином. Всё добытое уйдёт с тобой домой.'),6000),1500);
       setTimeout(()=>{ if(net.visit&&!net.metHost) toast(icon('friends')+' '+tr('Хозяин сейчас не в игре'),3500); },9000); }); })
   .catch(()=>msg(tr('Нет связи, попробуй ещё раз'))); }
 // ---------- ЧАТ: текст → облачко над головой на 6 с, у остальных сообщение читает голос устройства ----------
@@ -3749,6 +3772,217 @@ function chatOpen(code){ chatClose(); chat.joined=0; const es=new EventSource(FB
   es.addEventListener('put',e=>on(e,false)); es.addEventListener('patch',e=>on(e,true)); $('chatBtn').style.display=''; }
 function chatClose(){ if(chat.es){ chat.es.close(); chat.es=null; } const b=$('chatBtn'); if(b) b.style.display='none'; openChat(false); }
 function chatTick(dt){ for(const pid in chat.bub){ const sp=chat.bub[pid]; sp.userData.t-=dt; if(sp.userData.t<=0||!sp.parent){ sp.parent&&sp.parent.remove(sp); sp.material.map.dispose(); delete chat.bub[pid]; } else if(sp.userData.t<.6) sp.material.opacity=sp.userData.t/.6; } }
+// ---------- ДРАКА МЕЖДУ ИГРОКАМИ: кулак — тычок без урона, палка/топор/молот/плётка — урон; замах виден, от удара можно уйти ----------
+Object.assign(DICT,{'Эй!':['Hey!','Hey!'],'Бе-е!':['Mäh!','Baa!'],'мимо':['daneben','miss'],'укрытие':['Deckung','cover'],'сзади ×2':['von hinten ×2','from behind ×2'],
+  'Победа над ':['Sieg über ','You beat '],'Можно взять половину каждого ресурса. Отметь, что берёшь:':['Du darfst von jedem Rohstoff die Hälfte nehmen. Kreuze an, was du nimmst:','You may take half of each resource. Tick what you take:'],
+  'Забрать':['Nehmen','Take'],'Ничего не брать':['Nichts nehmen','Take nothing'],'У него пустой рюкзак':['Sein Rucksack ist leer','His backpack is empty'],
+  'Победа! Забрать нечего: его недавно уже победили, защита 30 минут':['Sieg! Nichts zu holen: er wurde vor kurzem schon besiegt, 30 Minuten Schutz','Win! Nothing to take: he lost recently, 30-minute protection'],
+  'Победа! Второй раз подряд — без добычи, он уходит в другое место':['Sieg! Zum zweiten Mal hintereinander — ohne Beute, er geht an einen anderen Ort','Win! Second time in a row — no loot, he moves to another place'],
+  ' победил тебя. Можешь отыграться!':[' hat dich besiegt. Hol dir die Revanche!',' beat you. Take your revenge!'],
+  'Второе поражение подряд: ты в новом месте. Восстанавливайся.':['Zweite Niederlage hintereinander: du bist an einem neuen Ort. Erhol dich.','Second loss in a row: you are in a new place. Recover.'],
+  ' забрал: ':[' hat genommen: ',' took: '],'Рюкзак полный':['Rucksack voll','Backpack full'],'Овечка':['Schaf','Sheep'],
+  'Ты в гостях: строить можно вместе с хозяином. Всё добытое уйдёт с тобой домой.':['Du bist zu Gast: ihr könnt zusammen mit dem Gastgeber bauen. Alles Gefundene nimmst du mit nach Hause.','You are a guest: you can build together with the host. Everything you gather goes home with you.']});
+P.fist='<path d="M7 11.5V8a1.5 1.5 0 0 1 3 0v2.5M10 10V6.8a1.5 1.5 0 0 1 3 0V10M13 10V7.5a1.5 1.5 0 0 1 3 0V11M16 11V9.5a1.5 1.5 0 0 1 3 0V14c0 3.6-2.4 6-6 6h-.8c-2.6 0-4.4-1.2-5.4-3.4L5.3 13.4a1.4 1.4 0 0 1 2.4-1.4L9 13.5"/>';
+const pvp={es:null,joined:0,w:0,wind:null,down:0,ko:false,koSecond:false,losses:0,lastKO:-1e9,safe:+lsGet('mirSafe','0')||0,fight:{},sheep:null,sheepHits:0,lootFrom:null,lootMax:null,uiT:0,seen:{}};
+const PVP_WIND=.45, PVP_REACH=2.6, SAFE_MS=30*60*1000, PVP_TOOLS=[0,2,4];
+const pvpFrac=()=>tool===0?(hasAxe?1/4:1/6):tool===2?1/4:tool===4?1/5:0;   // сколько жизни снимает удар: палка 6 ударов, топор и молот 4, плётка 5; в спину ×2
+const fmtN=n=>Math.abs(n-Math.round(n))<.05?String(Math.round(n)):n.toFixed(1);
+function pvpTarget(rng){ let best=null, bd=rng; if(!net.on) return null;
+  for(const pid in net.players){ const p=net.players[pid], a=net.av[pid]; if(!p.live||!a||!a.visible||p.r) continue; const d=a.position.distanceTo(hero.position); if(d<bd){ bd=d; best={pid,a,d}; } }
+  return best; }
+function faceTo(pos){ const tg=pos.clone().sub(hero.position); tg.addScaledVector(pDir,-tg.dot(pDir)); if(tg.lengthSq()>1e-4) fwd.copy(tg.normalize()); }
+function pvpSend(pid,o){ if(!net.on) return; o.f=myPid; o.n=myName; o.t={'.sv':'timestamp'}; fbReq('/w/'+net.code+'/e/'+pid,'POST',o).catch(()=>{}); }
+function pvpTry(){ if(!net.on||!PVP_TOOLS.includes(tool)||pvp.down>0||pvp.wind||inRoom) return false; const t=pvpTarget(PVP_REACH); if(!t) return false;
+  for(const m of monsters) if(m.g.position.distanceTo(hero.position)<t.d) return false;   // монстр ближе — бьём монстра
+  faceTo(t.a.position); const hot=Date.now()-(pvp.fight[t.pid]||0)<10000; pvp.wind={pid:t.pid,t:PVP_WIND,frac:pvpFrac(),wi:tool,push:!hot};   /* первый удар — шутка, дальше в течение 10 с — драка */ pvp.w++; actT=PVP_WIND+.15; net.last=''; sendPos(true); return true; }
+function pvpNum(p,txt,col){ const el=document.createElement('div'); el.className='dmgn'; el.style.color=col; el.textContent=txt; document.body.appendChild(el); nums.push({el,p:p.clone(),t:0}); }
+function pvpCovered(aDir){   // баобаб, камень, дом между вами — удар не проходит
+  const A=pDir.clone().multiplyScalar(R), B=aDir.clone().multiplyScalar(R), AB=B.clone().sub(A), L2=AB.lengthSq(); if(L2<1e-6) return false;
+  for(const o of solids()){ if(o.top<hAbs+.8) continue; const C=o.dir.clone().multiplyScalar(R); if(C.distanceTo(A)<o.r+.2||C.distanceTo(B)<o.r+.2) continue;
+    const k=Math.max(0,Math.min(1,C.clone().sub(A).dot(AB)/L2)); if(A.clone().addScaledVector(AB,k).distanceTo(C)<o.r) return true; }
+  return false; }
+function pvpHit(v){ const P=net.players[v.f]; if(dead||inRoom||pvp.ko||!P||P.x==null) return {r:'miss'};
+  const AP=new V3(P.x,P.y,P.z); if(AP.distanceTo(hero.position)>PVP_REACH+1) return {r:'miss'};   // отошёл или отпрыгнул за время замаха
+  if(pvpCovered(AP.clone().normalize())) return {r:'cover'};
+  const toA=AP.clone().sub(hero.position); toA.addScaledVector(pDir,-toA.dot(pDir)); toA.normalize(); const front=fwd.dot(toA);
+  if(pvp.sheep && front>.2){ pvp.sheepHits++; showBubble(myPid,tr('Бе-е!')); if(pvp.sheepHits>=3) dropSheep(true); return {r:'sheep'}; }   // овечка спереди принимает удар
+  const back=front<-.3, dm=Math.max(1,(+v.d||0)*maxLife()*(back?2:1));
+  hitFx(hero.position.clone().addScaledVector(pDir,1.2),'#ff6a6a',dm,1); life-=dm; if(back) toast(icon('fist')+' '+tr('сзади ×2'),1200);
+  if(life<=.5){ life=1; pvpKO(v); } drawHud(); return {r:'hit',dm:Math.round(dm),b:back}; }
+function pvpKO(v){ const now=Date.now(), second=pvp.losses>=1&&now-pvp.lastKO<3*60*1000; pvp.losses=second?0:1; pvp.lastKO=now; pvp.down=3; pvp.ko=true; pvp.koSecond=second; pvp.wind=null; dropSheep(false);
+  let loot=null, why=''; if(second) why='second'; else if(now<pvp.safe) why='safe';
+  else { loot={}; for(const k of MATS){ const h=Math.floor((mat[k]||0)*5)/10; if(h>=.1) loot[k]=h; } pvp.safe=now+SAFE_MS; lsSet('mirSafe',String(pvp.safe)); pvp.lootFrom=v.f; pvp.lootMax={...loot}; }
+  pvpSend(v.f,{k:'ko',loot,why}); toast(icon('fist')+' '+(v.n||tr('Игрок'))+(second?'':tr(' победил тебя. Можешь отыграться!')),3500); net.last=''; sendPos(true); }
+function pvpEvent(v){ if(!v||!v.k||!net.on) return; const a=net.av[v.f];
+  if(v.k==='push'||v.k==='hit') pvp.fight[v.f]=Date.now();
+  if(v.k==='push'){ const P=net.players[v.f]; if(pvp.down>0||dead||inRoom||!P||P.x==null||new V3(P.x,P.y,P.z).distanceTo(hero.position)>PVP_REACH+1) return; if(a){ const away=pDir.clone().sub(a.position.clone().normalize()); away.addScaledVector(pDir,-away.dot(pDir)); if(away.lengthSq()>1e-12) pDir.addScaledVector(away.normalize(),1.2/R).normalize(); }
+    pvp.down=1.1; pvp.ko=false; showBubble(myPid,tr('Эй!')); net.last=''; sendPos(true); return; }
+  if(v.k==='hit'){ const r=pvpHit(v); pvpSend(v.f,{k:'res',r:r.r,dm:r.dm||0,b:r.b?1:0}); return; }
+  if(v.k==='res'){ if(!a) return; const p=a.position.clone().addScaledVector(a.position.clone().normalize(),1.2);
+    if(v.r==='hit'){ hitFx(p,'#ffd24d',v.dm,v.b?1.5:1,true); pvpNum(p,'−'+v.dm+(v.b?' ×2':''),v.b?'#8dffb0':'#fff'); add('run',.2); }
+    else if(v.r==='sheep') showBubble(v.f,tr('Бе-е!')); else pvpNum(p,tr(v.r==='cover'?'укрытие':'мимо'),'#b8b8c8'); return; }
+  if(v.k==='ko'){ if(v.loot&&Object.keys(v.loot).length) openLoot(v); else toast(icon('fist')+' '+(v.why==='second'?tr('Победа! Второй раз подряд — без добычи, он уходит в другое место'):v.why==='safe'?tr('Победа! Забрать нечего: его недавно уже победили, защита 30 минут'):tr('Победа над ')+(v.n||'')+' · '+tr('У него пустой рюкзак')),4500); add('exp',1); return; }
+  if(v.k==='take'){ if(v.f!==pvp.lootFrom||!pvp.lootMax) return; const got=[]; for(const k in v.items||{}){ if(!(k in pvp.lootMax)) continue; const n=Math.min(+v.items[k]||0,pvp.lootMax[k],mat[k]||0); if(n>0){ mat[k]-=n; got.push(icon(k)+fmtN(n)); } }
+    pvp.lootMax=null; pvp.lootFrom=null; if(got.length) toast((v.n||tr('Игрок'))+tr(' забрал: ')+got.join(' '),4500); drawHud(); saveGame(); return; } }
+function openLoot(v){ const L=$('lootList'); L.innerHTML=''; $('lootT').textContent=tr('Победа над ')+(v.n||tr('Игрок'));
+  for(const k in v.loot){ const row=document.createElement('label'); row.className='lootRow'; row.innerHTML=`<input type="checkbox" data-k="${k}" data-n="${v.loot[k]}">${icon(k)}<b>${fmtN(v.loot[k])}</b>`; L.appendChild(row); }
+  $('lootTake').onclick=()=>{ const items={}, got=[]; let room=packCap()-packSum(), full=false;
+    L.querySelectorAll('input:checked').forEach(c=>{ const k=c.dataset.k, n=Math.min(+c.dataset.n,Math.max(0,Math.floor(room*10)/10)); if(n<+c.dataset.n) full=true; if(n>0){ items[k]=n; mat[k]=(mat[k]||0)+n; room-=n; got.push(icon(k)+fmtN(n)); } });
+    pvpSend(v.f,{k:'take',items}); show('lootPanel',false); if(got.length) toast('+ '+got.join(' '),3000); if(full) toast(icon('pack')+' '+tr('Рюкзак полный'),2500); drawHud(); add('exp',1); };
+  $('lootNo').onclick=()=>{ pvpSend(v.f,{k:'take',items:{}}); show('lootPanel',false); add('exp',1); };
+  show('lootPanel',true); }
+// --- овечка в руках: несёшь перед собой, спереди принимает удары (3 удара — вырывается) ---
+function nearSheep(){ let best=null, bd=2.3; for(const h of herds) for(const m of h.members){ const d=m.dir.distanceTo(pDir)*R; if(d<bd){ bd=d; best={m,h}; } }
+  for(const m of flock){ const d=m.dir.distanceTo(pDir)*R; if(d<bd){ bd=d; best={m,h:null}; } } return best; }
+function pickSheep(){ if(pvp.sheep){ dropSheep(false); return; } if(dead||inRoom||pvp.down>0) return; const s=nearSheep(); if(!s) return;
+  if(s.h) s.h.members.splice(s.h.members.indexOf(s.m),1); else flock.splice(flock.indexOf(s.m),1);
+  world.remove(s.m.g); s.m.g.position.set(0,.42,.72); s.m.g.quaternion.identity(); s.m.g.rotation.y=Math.PI/2; s.m.g.visible=true; s.m.legs.forEach(l=>l.rotation.x=.5); hero.add(s.m.g);
+  pvp.sheep={m:s.m,h:s.h,col:'#'+new THREE.Color(s.h?s.h.col||'#e8dcc8':s.m.col||'#e8dcc8').getHexString()}; pvp.sheepHits=0; showBubble(myPid,tr('Бе-е!')); net.last=''; drawPvpBtns(); }
+function dropSheep(scare){ const s=pvp.sheep; if(!s) return; pvp.sheep=null; pvp.sheepHits=0; hero.remove(s.m.g); world.add(s.m.g);
+  s.m.dir.copy(pDir).addScaledVector(fwd,1.3/R).normalize(); s.m.g.position.copy(surface(s.m.dir,0));
+  if(s.h){ if(!herds.includes(s.h)) herds.push(s.h); s.h.members.push(s.m); if(scare) s.m.scared=5; } else flock.push(s.m);
+  net.last=''; drawPvpBtns(); }
+// --- кнопки ✋ и овечка: появляются, когда рядом игрок / овечка ---
+function drawPvpBtns(){ const sb=$('sheepB'); if(!sb) return;
+  const sh=!inRoom&&(pvp.sheep||nearSheep()); sb.style.display=sh?'':'none'; sb.classList.toggle('on',!!pvp.sheep); }
+function pvpOpen(code){ pvpClose(); pvp.joined=0; pvp.seen={};
+  fbReq('/w/'+code+'/e/'+myPid,'DELETE').catch(()=>{}).then(()=>{ if(!net.on||net.code!==code) return;
+    const es=new EventSource(FB+'/w/'+code+'/e/'+myPid+'.json?orderBy="$key"&limitToLast=20'); pvp.es=es;
+    const on=e=>{ let d; try{ d=JSON.parse(e.data); }catch(x){ return; } if(!d) return; const parts=String(d.path||'/').split('/').filter(Boolean);
+      if(!parts.length){ if(!pvp.joined){ pvp.joined=1; if(d.data) for(const k in d.data) pvp.seen[k]=1; return; } if(d.data) for(const k of Object.keys(d.data).sort()){ if(pvp.seen[k]) continue; pvp.seen[k]=1; pvpEvent(d.data[k]); } return; }
+      if(parts.length===1&&!pvp.seen[parts[0]]){ pvp.seen[parts[0]]=1; pvpEvent(d.data); } };
+    es.addEventListener('put',on); es.addEventListener('patch',on); }); }
+function pvpClose(){ if(pvp.es){ pvp.es.close(); pvp.es=null; } }
+function pvpTick(dt){
+  if(pvp.wind){ pvp.wind.t-=dt; if(pvp.wind.t<=0){ const w=pvp.wind; pvp.wind=null; const a=net.av[w.pid]; if(a){ const W=WEAP[w.wi]; swing(a.position.clone().addScaledVector(a.position.clone().normalize(),1)); actT=W.cd; } pvp.fight[w.pid]=Date.now(); if(w.push){ if(a) showBubble(w.pid,tr('Эй!')); pvpSend(w.pid,{k:'push'}); } else pvpSend(w.pid,{k:'hit',d:w.frac,wi:w.wi}); } }
+  if(pvp.down>0){ pvp.down-=dt; if(pvp.down<=0){ pvp.down=0;
+      if(pvp.ko){ pvp.ko=false;
+        if(pvp.koSecond){ const d=landSpot(pDir,150,260)||landSpot(pDir,60,120); if(d){ if(inRoom) exitRoom(); pDir.copy(d); fwd.addScaledVector(pDir,-fwd.dot(pDir)).normalize(); camFwd.copy(fwd); hAbs=Math.max(height(pDir),0); lastG=hAbs; vz=0; grounded=true; diveD=0; target=null; lock=null; patchDirty=true; grassDirty=true; }
+          life=Math.max(life,maxLife()*.25); toast(icon('life')+' '+tr('Второе поражение подряд: ты в новом месте. Восстанавливайся.'),5000); }
+        else life=Math.max(life,maxLife()*.5);
+        drawHud(); }
+      net.last=''; sendPos(true); } }
+  pvp.uiT-=dt; if(pvp.uiT<=0){ pvp.uiT=.25; drawPvpBtns(); drawMic(); } }
+function pvpPose(){ if(pvp.wind){ torso.rotation.x=-.35; hand.rotation.x=-2.5; }
+  if(pvp.sheep){ hand.rotation.x=-1.1; }
+  if(pvp.down>0){ hero.rotateX(pvp.ko?-1.35:-.6); hero.position.addScaledVector(pDir,pvp.ko?.12:-.1); } }
+// --- парение: все летают над землёй на полметра, ноги не шагают; под героем светится подушка ---
+const padGeo=new THREE.RingGeometry(.12,.55,28).rotateX(-Math.PI/2), mkPad=()=>{ const m=new THREE.Mesh(padGeo,new THREE.MeshBasicMaterial({color:'#7fe6ff',transparent:true,opacity:.22,depthWrite:false,side:THREE.DoubleSide})); m.renderOrder=2; return m; };
+const heroPad=mkPad(); hero.add(heroPad);
+let hovNow=0;
+function hoverH(time,wet){ return (wet||carOn||inRoom)?0:.45+.07*Math.sin(time*2.3); }
+function avPose(a,p,dt,sp){ const u=a.userData, mvk=Math.min(1,sp*12); u.ll.rotation.x=.2+.3*mvk; u.lr.rotation.x=.08+.3*mvk;
+  if(p.w!==u.lw){ if(u.lw!==undefined) u.windT=PVP_WIND+.25; u.lw=p.w; } if(u.windT>0) u.windT-=dt;
+  u.stick.visible=PVP_TOOLS.includes(p.tl); if(u.stick.visible&&u.stickT!==p.tl){ u.stickT=p.tl; u.stick.material.color.set(p.tl===0?'#8a6a40':WEAP[p.tl].c); }
+  u.arm.rotation.x=u.windT>.25?-2.5:u.windT>0?.9:p.sh?-1.1:.15;
+  const k=p.k||0, rx=k===2?-1.35:k===1?-.6:0; u.inner.rotation.x+=(rx-u.inner.rotation.x)*Math.min(1,dt*10); u.inner.position.y=k===2?.12:k?-.1:0; u.pad.visible=!k;
+  if(p.sh){ if(!u.sheep||u.shc!==p.sh){ if(u.sheep) u.inner.remove(u.sheep); const o=makeGrazer(p.sh); o.legs.forEach(l=>l.rotation.x=.5); u.sheep=o.g; u.sheep.position.set(0,.42,.72); u.sheep.rotation.y=Math.PI/2; u.inner.add(u.sheep); u.shc=p.sh; } }
+  else if(u.sheep){ u.inner.remove(u.sheep); u.sheep=null; u.shc=null; }
+  const ad=a.position.clone().normalize(), hr=R+Math.max(height(ad),0)+.3; if(height(ad)>0&&a.position.length()<hr) a.position.setLength(hr); }   // не проваливается в землю
+function avExtras(g,to,ll,lr){ const inner=new THREE.Group(); [to,ll,lr].forEach(o=>{ g.remove(o); inner.add(o); }); g.add(inner);
+  const arm=new THREE.Group(); arm.position.set(.42,1.0,.15); inner.add(arm);
+  const stick=new THREE.Mesh(new THREE.CylinderGeometry(.04,.05,1.1,6),new THREE.MeshBasicMaterial({color:'#8a6a40'})); stick.position.y=.5; arm.add(stick);
+  const pad=mkPad(); pad.position.y=-.42; g.add(pad); return {inner,arm,stick,pad}; }
+// ---------- ОБЩИЕ ПОСТРОЙКИ: хозяин главный, гости тоже строят; всё, что поставлено, видят все ----------
+var remoteB=false; const bnet={es:null};
+const B_CAMP=['fire','shalash','dug'];
+function bObj(id){ if(B_CAMP.includes(id)) return camps[camps.length-1]; if(id==='hut'||id==='shut'||id==='depot') return huts[huts.length-1];
+  if(id==='shed') return fac; if(id==='ship') return ship; if(id==='baobab') return baobabs[baobabs.length-1]; if(id==='plantGem') return chupas[chupas.length-1]; if(id==='spring') return null;
+  return gens[gens.length-1]; }
+function hasAt(r){ const d=a3v(r.d), near=o=>o&&o.dir&&o.dir.distanceTo(d)*R<.8, k=r.k;
+  if(B_CAMP.includes(k)) return camps.some(c=>c.k===k&&near(c));
+  if(k==='hut'||k==='shut'||k==='depot') return huts.some(h=>near(h)&&(k==='depot'?h.depot:k==='shut'?h.stone&&!h.depot:!h.stone&&!h.depot));
+  if(k==='shed') return !!fac; if(k==='ship') return !!ship; if(k==='spring') return springs.some(near);
+  if(k==='baobab') return baobabs.some(near); if(k==='plantGem') return chupas.some(near);
+  return gens.some(g=>g.k===k&&near(g)); }
+function structList(){ const L=[], q=o=>o.g.quaternion.toArray().map(x=>+x.toFixed(4));
+  for(const c of camps) L.push({k:c.k,d:v3a(c.dir),q:q(c)});
+  for(const h of huts) L.push({k:h.depot?'depot':h.stone?'shut':'hut',d:v3a(h.dir),q:q(h)});
+  for(const g of gens) L.push({k:g.k,d:v3a(g.dir),q:q(g)});
+  if(fac) L.push({k:'shed',d:v3a(fac.dir),q:q(fac),t2:v3a(fac.t2)}); if(ship) L.push({k:'ship',d:v3a(ship.dir),q:q(ship)});
+  for(const s of springs) L.push({k:'spring',d:v3a(s.dir)});
+  for(const b of baobabs) if(b.mine) L.push({k:'baobab',d:v3a(b.dir)}); for(const c of chupas) if(c.mine) L.push({k:'plantGem',d:v3a(c.dir)});
+  return L; }
+function applyRec(r){ if(!r||!r.k||!r.d||hasAt(r)) return; const sp=SPELLS.find(x=>x.id===r.k); if(!sp) return; const dir=a3v(r.d), keep=pDir.clone(), ps=pendingSpell;
+  remoteB=true; try{ if(r.k==='shed'&&r.t2) pDir.copy(dir.clone().addScaledVector(a3v(r.t2).negate(),6/R).normalize());
+    pendingSpell=sp; castAt(dir.clone().multiplyScalar(R)); const o=bObj(r.k); if(o&&o.g&&r.q) o.g.quaternion.fromArray(r.q); }
+  catch(e){ console.warn('build from net',e); } pDir.copy(keep); pendingSpell=ps; remoteB=false; patchDirty=true; }
+function netBuilt(id,dir){ if(!net.on||remoteB) return; const o=bObj(id), r={k:id,d:v3a(dir),by:myPid};
+  if(o&&o.g) r.q=o.g.quaternion.toArray().map(x=>+x.toFixed(4)); if(id==='shed'&&fac) r.t2=v3a(fac.t2);
+  fbReq('/w/'+net.code+'/b','POST',r).catch(()=>{}); }
+function buildsOpen(code){ buildsClose();
+  const listen=()=>{ if(!net.on||net.code!==code) return; const es=new EventSource(FB+'/w/'+code+'/b.json'); bnet.es=es;
+    const on=e=>{ let d; try{ d=JSON.parse(e.data); }catch(x){ return; } if(!d||!d.data) return; const parts=String(d.path||'/').split('/').filter(Boolean);
+      if(!parts.length){ for(const k of Object.keys(d.data).sort()) applyRec(d.data[k]); } else if(parts.length===1) applyRec(d.data); };
+    es.addEventListener('put',on); es.addEventListener('patch',on); };
+  if(net.visit){ listen(); return; }
+  fbReq('/w/'+code+'/b','GET').then(B=>{ for(const k of Object.keys(B||{}).sort()){ const r=B[k]; if(r&&r.by!==myPid) applyRec(r); }   /* что гости построили без хозяина */
+    const o={}; structList().forEach((r,i)=>{ r.by=myPid; o['+'+String(i).padStart(4,'0')]=r; }); saveGame(); return fbReq('/w/'+code+'/b','PUT',o); })
+  .catch(()=>{}).then(listen); }
+function buildsClose(){ if(bnet.es){ bnet.es.close(); bnet.es=null; } }
+{ const st=document.createElement('style'); st.textContent=`
+#sheepB{width:64px;height:64px;border-radius:50%;padding:0;border:2px solid #ff9a7a;background:rgba(70,30,30,.55)}
+#sheepB{border-color:#e8dcc8;background:rgba(50,50,40,.55)} #sheepB.on{background:rgba(232,220,200,.45)}
+#sheepB .i{width:32px;height:32px}
+.lootRow{display:flex;align-items:center;gap:10px;padding:8px 12px;border-radius:12px;background:#120f26;font-size:20px;cursor:pointer}
+.lootRow input{width:24px;height:24px} .lootRow .i{width:28px;height:28px}
+#lootList{display:flex;flex-direction:column;gap:6px;max-height:50vh;overflow-y:auto}
+#lootTake{background:#2e7d3a;border-color:#7fd88a}`; document.head.appendChild(st);
+  const sb=document.createElement('button'); sb.id='sheepB'; sb.setAttribute('aria-label',tr('Овечка')); sb.innerHTML=icon('ovca'); sb.style.display='none';
+  $('actB').parentNode.insertBefore(sb,$('actB'));
+  sb.onclick=()=>pickSheep();
+  const lp=document.createElement('div'); lp.className='panel'; lp.id='lootPanel';
+  lp.innerHTML=`<div class="card"><h2 id="lootT"></h2><p style="margin:0;opacity:.85">${tr('Можно взять половину каждого ресурса. Отметь, что берёшь:')}</p><div id="lootList"></div><button id="lootTake">${tr('Забрать')}</button><button id="lootNo">${tr('Ничего не брать')}</button></div>`;
+  document.body.appendChild(lp);
+  addEventListener('keydown',e=>{ if(document.activeElement&&document.activeElement.tagName==='INPUT') return; if(e.repeat) return; if(e.code==='KeyV') pickSheep(); }); }
+
+// ---------- ГОЛОС (Agora): кнопка 🎤 — входишь в разговор этого мира; чем дальше друг, тем тише; дальше 60 м не слышно ----------
+Object.assign(DICT,{'Голос':['Stimme','Voice'],'Голос включён':['Stimme an','Voice on'],'Голос выключен':['Stimme aus','Voice off'],'Голос: нет связи':['Stimme: keine Verbindung','Voice: no connection'],
+  'Микрофон не разрешён. Разреши его в браузере (значок слева от адреса сайта).':['Mikrofon nicht erlaubt. Erlaube es im Browser (Symbol links neben der Adresse).','Microphone not allowed. Allow it in the browser (icon left of the site address).'],
+  'Голос работает на сайте bbjg-app.github.io/mir':['Stimme geht auf der Seite bbjg-app.github.io/mir','Voice works on bbjg-app.github.io/mir'],' говорит — нажми 🎤, чтобы слышать':[' spricht — tippe 🎤, um zuzuhören',' is talking — tap 🎤 to listen'],
+  'Лучше в наушниках, иначе будет эхо':['Am besten mit Kopfhörern, sonst gibt es Echo','Best with headphones, otherwise there is echo']});
+P.mic='<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7"/>';
+P.micOff='<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7M4 4l16 16"/>';
+const VOICE_URL='https://mir-golos.d-m-servzsa.workers.dev/', AGORA_SDK='https://cdn.jsdelivr.net/npm/agora-rtc-sdk-ng@4.24.10/AgoraRTC_N-production.js';
+const voice={on:false,busy:false,client:null,mic:null,users:{},lvl:{},volT:0,heard:{},sdk:null};
+const myVU=()=>avHash(myPid)%2000000000+1;
+function voiceSdk(){ if(window.AgoraRTC) return Promise.resolve(window.AgoraRTC); if(voice.sdk) return voice.sdk;
+  voice.sdk=new Promise((ok,no)=>{ const s=document.createElement('script'); s.src=AGORA_SDK; s.onload=()=>window.AgoraRTC?ok(window.AgoraRTC):no(new Error('sdk')); s.onerror=()=>{ voice.sdk=null; no(new Error('sdk')); }; document.head.appendChild(s); }); return voice.sdk; }
+function drawMic(){ const b=$('micBtn'); if(!b) return; b.style.display=net.on?'':'none'; b.innerHTML=icon(voice.on?'mic':'micOff'); b.classList.toggle('on',voice.on); b.classList.toggle('busy',voice.busy); }
+async function voiceStart(){ if(voice.on||voice.busy||!net.on) return; if(!netOK()){ toast(tr('Голос работает на сайте bbjg-app.github.io/mir'),3500); return; }
+  voice.busy=true; drawMic(); const code=net.code;
+  try{ const A=await voiceSdk(); try{ A.setLogLevel(3); }catch(e){}
+    const r=await fetch(VOICE_URL+'?ch='+encodeURIComponent(code)+'&uid='+myVU()); if(!r.ok) throw new Error('token'); const T=await r.json(); if(!T.token) throw new Error('token');
+    if(!net.on||net.code!==code) throw new Error('left');
+    const c=A.createClient({mode:'rtc',codec:'vp8'}); voice.client=c;
+    c.on('user-published',async(u,type)=>{ if(type!=='audio') return; try{ await c.subscribe(u,'audio'); voice.users[u.uid]=u; u.audioTrack&&u.audioTrack.play(); voiceVol(); }catch(e){} });
+    c.on('user-unpublished',u=>{ delete voice.users[u.uid]; }); c.on('user-left',u=>{ delete voice.users[u.uid]; delete voice.lvl[u.uid]; });
+    try{ c.enableAudioVolumeIndicator(); c.on('volume-indicator',L=>{ for(const k in voice.lvl) voice.lvl[k]=0; for(const v of L) voice.lvl[v.uid===0?myVU():v.uid]=v.level; }); }catch(e){}
+    await c.join(T.appId,T.ch,T.token,myVU());
+    let mic=null; try{ mic=await A.createMicrophoneAudioTrack({AEC:true,ANS:true,AGC:true}); }catch(e){ toast(icon('micOff')+' '+tr('Микрофон не разрешён. Разреши его в браузере (значок слева от адреса сайта).'),6000); }
+    if(mic){ voice.mic=mic; await c.publish([mic]); }
+    voice.on=true; voice.busy=false; drawMic(); net.last=''; sendPos(true); toast(icon('mic')+' '+tr('Голос включён')+' · '+tr('Лучше в наушниках, иначе будет эхо'),3500); }
+  catch(e){ voice.busy=false; const left=e&&e.message==='left'; await voiceStop(true); if(!left) toast(icon('micOff')+' '+tr('Голос: нет связи'),3000); } }
+async function voiceStop(quiet){ const c=voice.client, m=voice.mic, was=voice.on; voice.on=false; voice.client=null; voice.mic=null; voice.users={}; voice.lvl={};
+  try{ if(m){ m.stop(); m.close(); } }catch(e){} try{ if(c) await c.leave(); }catch(e){}
+  voice.busy=false; drawMic(); if(net.on){ net.last=''; sendPos(true); } if(was&&!quiet) toast(icon('micOff')+' '+tr('Голос выключен'),1800); }
+function avOfVU(uid){ for(const pid in net.players){ if(net.players[pid].vu===uid) return pid; } return null; }
+function voiceVol(){ for(const uid in voice.users){ const u=voice.users[uid], pid=avOfVU(+uid), a=pid&&net.av[pid]; let v=100;
+    if(a){ const d=a.position.distanceTo(hero.position); v=d<6?100:d>60?0:Math.round(100*Math.pow(1-(d-6)/54,1.5)); if(inRoom||net.players[pid].r) v=Math.round(v*.5); }   // в доме — приглушённо
+    try{ u.audioTrack&&u.audioTrack.setVolume(v); }catch(e){} } }
+function voiceTick(dt){ if(!net.on) return; voice.volT-=dt; if(voice.volT>0) return; voice.volT=.3; if(voice.on) voiceVol();
+  for(const pid in net.players){ const p=net.players[pid], a=net.av[pid]; if(!a) continue; const lv=p.vo&&voice.on?(voice.lvl[p.vu]||0):0; a.userData.pad.material.opacity=lv>4?.6:.22; a.userData.pad.material.color.set(lv>4?'#9dffb0':'#7fe6ff');   // говорит — подушка под ним зеленеет
+    if(p.vo&&p.live&&!voice.on&&!voice.heard[pid]){ voice.heard[pid]=1; toast(icon('mic')+' '+(p.n||tr('Игрок'))+tr(' говорит — нажми 🎤, чтобы слышать'),4500); } if(!p.vo) delete voice.heard[pid]; }
+  const me=voice.on&&(voice.lvl[myVU()]||0)>4; heroPad.material.color.set(me?'#9dffb0':'#7fe6ff');
+  const b=$('micBtn'); if(b) b.classList.toggle('call',!voice.on&&Object.values(net.players).some(p=>p.vo&&p.live)); }
+{ const st=document.createElement('style'); st.textContent=`
+#micBtn.on{background:rgba(46,125,58,.75);border-color:#7fd88a}
+#micBtn.busy{opacity:.55}
+#micBtn.call{animation:micCall 1.2s ease-in-out infinite}
+@keyframes micCall{50%{box-shadow:0 0 0 6px rgba(127,216,138,.45)}}`; document.head.appendChild(st);
+  const mb=document.createElement('button'); mb.id='micBtn'; mb.setAttribute('aria-label',tr('Голос')); mb.style.display='none'; mb.innerHTML=icon('micOff'); $('chatBtn').parentNode.insertBefore(mb,$('chatBtn'));
+  mb.onclick=()=>{ if(voice.busy) return; if(voice.on) voiceStop(); else voiceStart(); }; }
+
 function netBoot(){ $('nmIn').value=myName; const q=normCode(new URLSearchParams(location.search).get('w')||'');
   if(q && q!==myCode && netOK()){ if(myName) joinWorld(q); else { $('codeIn').value=q; $('stMsg').textContent=tr('Впиши своё имя и нажми «К другу»'); show('startPanel',true); setTimeout(()=>$('nmIn').focus(),50); } }   /* по ссылке: имя спросим один раз, код уже вписан */
   else show('startPanel',true); }
