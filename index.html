@@ -3600,7 +3600,7 @@ Object.assign(DICT,{
   'Онлайн работает на сайте bbjg-app.github.io/mir':['Online geht auf der Seite bbjg-app.github.io/mir','Online works on bbjg-app.github.io/mir'],
   'Мир с таким кодом не найден':['Keine Welt mit diesem Code','No world with this code'],'Нет связи, попробуй ещё раз':['Keine Verbindung, versuch es nochmal','No connection, try again'],
   'Мир полон: уже 20 игроков':['Welt voll: schon 20 Spieler','World is full: 20 players already'],'Пригласить друга':['Freund einladen','Invite a friend'],'Домой в мой мир':['Nach Hause in meine Welt','Home to my world'],
-  'Код твоего мира':['Code deiner Welt','Your world code'],'Код этого мира':['Code dieser Welt','Code of this world'],'Скопировать ссылку':['Link kopieren','Copy link'],'Поделиться':['Teilen','Share'],'Скопировано':['Kopiert','Copied'],
+  'Код твоего мира':['Code deiner Welt','Your world code'],'Код этого мира':['Code dieser Welt','Code of this world'],'Скопировать ссылку':['Link kopieren','Copy link'],'Скопировать код':['Code kopieren','Copy code'],'Код скопирован':['Code kopiert','Code copied'],'Поделиться':['Teilen','Share'],'Скопировано':['Kopiert','Copied'],
   'Друг открывает ссылку — и сразу у тебя. Или жмёт «К другу» и вводит код.':['Dein Freund öffnet den Link und ist sofort bei dir. Oder er tippt „Zum Freund“ und gibt den Code ein.','Your friend opens the link and is right there. Or taps “Join a friend” and enters the code.'],
   'В гостях: ':['Zu Gast bei: ','Visiting: '],'Ты в гостях: строить здесь пока нельзя. Собирать и сражаться — можно, всё добытое уйдёт с тобой домой.':['Du bist zu Gast: bauen geht hier noch nicht. Sammeln und kämpfen schon, alles Gefundene nimmst du mit nach Hause.','You are a guest: no building here yet. Gathering and fighting are fine, everything you find goes home with you.'],
   'Хозяин сейчас не в игре':['Der Gastgeber ist gerade nicht im Spiel','The host is not in the game right now'],' пришёл':[' ist da',' joined'],' ушёл':[' ist weg',' left'],'Игрок':['Spieler','Player']
@@ -3609,10 +3609,10 @@ P.friends='<circle cx="8.5" cy="8" r="3.2"/><circle cx="16.5" cy="9" r="2.6"/><p
 P.home='<path d="M3 11.5L12 4l9 7.5"/><path d="M6 10v10h12V10"/><path d="M10 20v-5h4v5"/>';
 const FB='https://miera2-default-rtdb.europe-west1.firebasedatabase.app', NET_MAX=20;
 const netOK=()=>/github\.io$|^localhost$|^127\.0\.0\.1$/.test(location.hostname) && typeof EventSource!=='undefined';
-const CODE_ABC='ABCDEFGHJKLMNPQRSTUVWXYZ23456789', normCode=c=>String(c||'').toUpperCase().replace(/^MIR[-\s]*/,'').replace(/[^A-Z0-9]/g,'').slice(0,8);
+const CODE_ABC='ABCDEFGHJKLMNPQRSTUVWXYZ23456789', normCode=c=>String(c||'').replace(/\D/g,'').slice(0,6);
 const lsGet=(k,d)=>{ try{ const v=localStorage.getItem(k); return v==null?d:v; }catch(e){ return d; } }, lsSet=(k,v)=>{ try{ localStorage.setItem(k,v); }catch(e){} };
 let myPid=lsGet('mirPid',''); if(!myPid){ myPid='p'+Math.random().toString(36).slice(2,10); lsSet('mirPid',myPid); }
-let myCode=lsGet('mirCode',''); if(!myCode){ for(let i=0;i<6;i++) myCode+=CODE_ABC[Math.random()*CODE_ABC.length|0]; lsSet('mirCode',myCode); }
+let myCode=lsGet('mirCode',''); if(!/^\d{6}$/.test(myCode)){ myCode=''; for(let i=0;i<6;i++) myCode+=(i?Math.random()*10|0:1+Math.random()*9|0); lsSet('mirCode',myCode); }   /* v112: код мира — 6 цифр; старый буквенный заменяется */
 let myName=lsGet('mirName','');
 const net={code:null,on:false,visit:null,es:null,players:{},ref:0,sendT:0,beatT:0,busy:false,last:'',metHost:false,hostSeen:false,av:{}};
 const fbReq=(path,method,body,keep)=>fetch(FB+path+'.json',{method,body:body===undefined?undefined:JSON.stringify(body),keepalive:!!keep}).then(r=>{ if(!r.ok) throw new Error(r.status); return r.json(); });
@@ -3690,12 +3690,12 @@ function netTick(dt){ if(!net.on) return; net.sendT+=dt; net.beatT+=dt; if(net.s
   const sp=document.createElement('div'); sp.className='panel'; sp.id='startPanel';
   sp.innerHTML=`<div class="card"><h1>${tr('Мир').toUpperCase()}</h1><label for="nmIn">${tr('Твоё имя')}</label><input id="nmIn" maxlength="14" autocomplete="off">
     <button id="stMy" class="stBig">${icon('hut')}<span>${tr('Мой мир')}<small>${tr('Играть в своём мире. Друзей можно позвать в настройках.')}</small></span></button>
-    <input id="codeIn" maxlength="10" placeholder="${tr('Код друга')}" autocomplete="off">
+    <input id="codeIn" maxlength="7" inputmode="numeric" pattern="[0-9]*" placeholder="${tr('Код друга')}" autocomplete="off">
     <button id="stJoin" class="stBig">${icon('friends')}<span>${tr('К другу')}<small>${tr('Войти в мир друга по коду или ссылке.')}</small></span></button>
     <p id="stMsg"></p></div>`; document.body.appendChild(sp);
   const ip=document.createElement('div'); ip.className='panel'; ip.id='invPanel';
   ip.innerHTML=`<div class="card"><button class="xClose" id="invX">✕</button><h2 id="invT"></h2><div id="invCode"></div><div id="invLink"></div>
-    <button id="invCopy">${tr('Скопировать ссылку')}</button><button id="invShare">${tr('Поделиться')}</button>
+    <button id="invCopyCode">${tr('Скопировать код')}</button><button id="invCopy">${tr('Скопировать ссылку')}</button><button id="invShare">${tr('Поделиться')}</button>
     <p style="margin:0;opacity:.8;font-size:14px">${tr('Друг открывает ссылку — и сразу у тебя. Или жмёт «К другу» и вводит код.')}</p><p id="invMsg"></p></div>`; document.body.appendChild(ip);
   const nb=document.createElement('div'); nb.id='netBadge'; document.body.appendChild(nb); nb.onclick=()=>openInvite();
   const card=$('panel').querySelector('.card'), b1=document.createElement('button'), b2=document.createElement('button');
@@ -3703,6 +3703,7 @@ function netTick(dt){ if(!net.on) return; net.sendT+=dt; net.beatT+=dt; if(net.s
   card.insertBefore(b2,$('restart')); card.insertBefore(b1,$('restart'));
   b1.onclick=()=>{ show('panel',false); openInvite(); }; b2.onclick=()=>goHome();
   $('invX').onclick=()=>show('invPanel',false);
+  $('invCopyCode').onclick=()=>{ const c=$('invCode').textContent; try{ navigator.clipboard.writeText(c).then(()=>{ $('invMsg').textContent=tr('Код скопирован'); },()=>{ $('invMsg').textContent=c; }); }catch(e){ $('invMsg').textContent=c; } };
   $('invCopy').onclick=()=>{ const l=$('invLink').textContent; try{ navigator.clipboard.writeText(l).then(()=>{ $('invMsg').textContent=tr('Скопировано'); },()=>{ $('invMsg').textContent=l; }); }catch(e){ $('invMsg').textContent=l; } };
   $('invShare').onclick=()=>{ const l=$('invLink').textContent; if(navigator.share) navigator.share({title:tr('Мир'),text:tr('Мир')+' · '+$('invCode').textContent,url:l}).catch(()=>{}); else $('invCopy').onclick(); };
   $('invShare').style.display=navigator.share?'':'none';
@@ -3937,7 +3938,7 @@ function buildsClose(){ if(bnet.es){ bnet.es.close(); bnet.es=null; } }
   addEventListener('keydown',e=>{ if(document.activeElement&&document.activeElement.tagName==='INPUT') return; if(e.repeat) return; if(e.code==='KeyV') pickSheep(); }); }
 
 // ---------- ГОЛОС (Agora): кнопка 🎤 — входишь в разговор этого мира; чем дальше друг, тем тише; дальше 60 м не слышно ----------
-Object.assign(DICT,{'Голос':['Stimme','Voice'],'Голос включён':['Stimme an','Voice on'],'Голос выключен':['Stimme aus','Voice off'],'Голос: нет связи':['Stimme: keine Verbindung','Voice: no connection'],
+Object.assign(DICT,{'Голос':['Stimme','Voice'],'Говорить':['Sprechen','Talk'],'Голос вкл':['Stimme an','Voice on'],'Голос включён':['Stimme an','Voice on'],'Голос выключен':['Stimme aus','Voice off'],'Голос: нет связи':['Stimme: keine Verbindung','Voice: no connection'],
   'Микрофон не разрешён. Разреши его в браузере (значок слева от адреса сайта).':['Mikrofon nicht erlaubt. Erlaube es im Browser (Symbol links neben der Adresse).','Microphone not allowed. Allow it in the browser (icon left of the site address).'],
   'Голос работает на сайте bbjg-app.github.io/mir':['Stimme geht auf der Seite bbjg-app.github.io/mir','Voice works on bbjg-app.github.io/mir'],' говорит — нажми 🎤, чтобы слышать':[' spricht — tippe 🎤, um zuzuhören',' is talking — tap 🎤 to listen'],
   'Лучше в наушниках, иначе будет эхо':['Am besten mit Kopfhörern, sonst gibt es Echo','Best with headphones, otherwise there is echo']});
@@ -3948,7 +3949,7 @@ const voice={on:false,busy:false,client:null,mic:null,users:{},lvl:{},volT:0,hea
 const myVU=()=>avHash(myPid)%2000000000+1;
 function voiceSdk(){ if(window.AgoraRTC) return Promise.resolve(window.AgoraRTC); if(voice.sdk) return voice.sdk;
   voice.sdk=new Promise((ok,no)=>{ const s=document.createElement('script'); s.src=AGORA_SDK; s.onload=()=>window.AgoraRTC?ok(window.AgoraRTC):no(new Error('sdk')); s.onerror=()=>{ voice.sdk=null; no(new Error('sdk')); }; document.head.appendChild(s); }); return voice.sdk; }
-function drawMic(){ const b=$('micBtn'); if(!b) return; b.style.display=net.on?'':'none'; b.innerHTML=icon(voice.on?'mic':'micOff'); b.classList.toggle('on',voice.on); b.classList.toggle('busy',voice.busy); }
+function drawMic(){ const b=$('micBtn'); if(!b) return; b.style.display=net.on?'':'none'; b.innerHTML=icon(voice.on?'mic':'micOff')+'<span class="micLbl">'+tr(voice.on?'Голос вкл':'Говорить')+'</span>'; b.classList.toggle('on',voice.on); b.classList.toggle('busy',voice.busy); }
 async function voiceStart(){ if(voice.on||voice.busy||!net.on) return; if(!netOK()){ toast(tr('Голос работает на сайте bbjg-app.github.io/mir'),3500); return; }
   voice.busy=true; drawMic(); const code=net.code;
   try{ const A=await voiceSdk(); try{ A.setLogLevel(3); }catch(e){}
@@ -3974,14 +3975,20 @@ function voiceTick(dt){ if(!net.on) return; voice.volT-=dt; if(voice.volT>0) ret
   for(const pid in net.players){ const p=net.players[pid], a=net.av[pid]; if(!a) continue; const lv=p.vo&&voice.on?(voice.lvl[p.vu]||0):0; a.userData.pad.material.opacity=lv>4?.6:.22; a.userData.pad.material.color.set(lv>4?'#9dffb0':'#7fe6ff');   // говорит — подушка под ним зеленеет
     if(p.vo&&p.live&&!voice.on&&!voice.heard[pid]){ voice.heard[pid]=1; toast(icon('mic')+' '+(p.n||tr('Игрок'))+tr(' говорит — нажми 🎤, чтобы слышать'),4500); } if(!p.vo) delete voice.heard[pid]; }
   const me=voice.on&&(voice.lvl[myVU()]||0)>4; heroPad.material.color.set(me?'#9dffb0':'#7fe6ff');
-  const b=$('micBtn'); if(b) b.classList.toggle('call',!voice.on&&Object.values(net.players).some(p=>p.vo&&p.live)); }
+  const b=$('micBtn'); if(b) b.classList.toggle('call',!voice.on&&Object.values(net.players).some(p=>p.vo&&p.live));
+  /* v113: друг в мире — голос включается сам (раз в 30 с пробуем, если не выключил сам); один дольше 60 с — сам выключается */
+  const others=Object.values(net.players).some(p=>p.live), tNow=performance.now()/1000;
+  if(others){ voice.alone=0; if(!voice.on&&!voice.busy&&!voice.manualOff&&sayGest&&netOK()&&tNow>(voice.nextAuto||0)){ voice.nextAuto=tNow+30; voice.auto=true; voiceStart(); } }
+  else if(voice.on&&voice.auto){ voice.alone=(voice.alone||0)+.3; if(voice.alone>60){ voice.alone=0; voice.auto=false; voiceStop(true); } } }
 { const st=document.createElement('style'); st.textContent=`
+#micBtn{width:auto!important;min-width:0;padding:0 12px;display:flex;align-items:center;gap:6px;background:rgba(150,70,30,.8);border-color:#e0a070;color:#fff;font-weight:800;font-size:15px}
+#micBtn .micLbl{white-space:nowrap}
 #micBtn.on{background:rgba(46,125,58,.75);border-color:#7fd88a}
 #micBtn.busy{opacity:.55}
 #micBtn.call{animation:micCall 1.2s ease-in-out infinite}
 @keyframes micCall{50%{box-shadow:0 0 0 6px rgba(127,216,138,.45)}}`; document.head.appendChild(st);
   const mb=document.createElement('button'); mb.id='micBtn'; mb.setAttribute('aria-label',tr('Голос')); mb.style.display='none'; mb.innerHTML=icon('micOff'); $('chatBtn').parentNode.insertBefore(mb,$('chatBtn'));
-  mb.onclick=()=>{ if(voice.busy) return; if(voice.on) voiceStop(); else voiceStart(); }; }
+  mb.onclick=()=>{ if(voice.busy) return; if(voice.on){ voice.manualOff=true; voice.auto=false; voiceStop(); } else { voice.manualOff=false; voiceStart(); } }; drawMic(); }
 
 function netBoot(){ $('nmIn').value=myName; const q=normCode(new URLSearchParams(location.search).get('w')||'');
   if(q && q!==myCode && netOK()){ if(myName) joinWorld(q); else { $('codeIn').value=q; $('stMsg').textContent=tr('Впиши своё имя и нажми «К другу»'); show('startPanel',true); setTimeout(()=>$('nmIn').focus(),50); } }   /* по ссылке: имя спросим один раз, код уже вписан */
